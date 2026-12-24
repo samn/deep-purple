@@ -1,6 +1,24 @@
+import { readdirSync, writeFileSync } from "node:fs";
 import { defineConfig } from "vite";
 
+/**
+ * Cloudflare `_headers`: cache each hashed asset forever. They are listed one
+ * by one because a rule for `/assets/*` also covers files that aren't there,
+ * and would pin the 404 for a previous deploy's asset in browsers for a year.
+ */
+const cacheAssets = {
+  name: "cache-assets",
+  apply: "build" as const,
+  closeBundle() {
+    const rules = readdirSync("dist/assets").map(
+      (file) => `/assets/${file}\n  Cache-Control: public, max-age=31536000, immutable\n`,
+    );
+    writeFileSync("dist/_headers", rules.join(""));
+  },
+};
+
 export default defineConfig({
+  plugins: [cacheAssets],
   build: {
     target: "es2022",
     sourcemap: true,
