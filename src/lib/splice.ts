@@ -37,8 +37,11 @@ export interface SplicedTimeline {
   initTimeMs: number;
   /** Hours from `initTimeMs`, one per frame — contiguous, hourly, from 0. */
   leadHours: number[];
-  /** Parallel to `leadHours`. */
-  sources: FrameSource[];
+  /**
+   * Parallel to `leadHours`: every run that covers the hour, freshest first. The
+   * later ones stand in when the first turns out not to have a field.
+   */
+  sources: FrameSource[][];
 }
 
 /**
@@ -74,19 +77,16 @@ export function spliceRuns(runs: ForecastRun[]): SplicedTimeline {
     .sort((a, b) => b.run.initTimeMs - a.run.initTimeMs || a.runIndex - b.runIndex);
 
   const leadHours: number[] = [];
-  const sources: FrameSource[] = [];
+  const sources: FrameSource[][] = [];
   for (let hour = 0; ; hour++) {
-    let source: FrameSource | null = null;
+    const covering: FrameSource[] = [];
     for (const { runIndex } of preference) {
       const leadIndex = leadForHour[runIndex]!.get(hour);
-      if (leadIndex !== undefined) {
-        source = { runIndex, leadIndex };
-        break;
-      }
+      if (leadIndex !== undefined) covering.push({ runIndex, leadIndex });
     }
-    if (!source) break;
+    if (covering.length === 0) break;
     leadHours.push(hour);
-    sources.push(source);
+    sources.push(covering);
   }
   if (sources.length === 0) throw new Error("Forecast runs cover no common hour");
 
@@ -96,7 +96,7 @@ export function spliceRuns(runs: ForecastRun[]): SplicedTimeline {
 /**
  * Whether `fresh` improves on `current`: a later start means a newer hourly
  * run, a later end a newer six-hourly one. A timeline that merely differs —
- * say because a store has since gone unreachable — does not count.
+ * say because one run can no longer be found — does not count.
  */
 export function isNewerTimeline(current: SplicedTimeline, fresh: SplicedTimeline): boolean {
   const end = (t: SplicedTimeline) =>

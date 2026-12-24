@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { routeFixtures, waitForLoaded } from "./helpers.ts";
+import { fixtureManifest, routeFixtures, waitForLoaded } from "./helpers.ts";
 
 /**
  * Main-thread responsiveness during playback, for both renderers.
@@ -82,7 +82,12 @@ for (const mode of [
   test(`playback stays responsive (${mode.name} renderer)`, async ({ context, page }, testInfo) => {
     await routeFixtures(context);
     // No pinClock here: the fake clock feeds rAF fabricated 16ms timestamps,
-    // which would corrupt the frame-gap measurement.
+    // which would corrupt the frame-gap measurement. The app looks for the
+    // latest run by date though, so set just the date back to the recording.
+    await page.addInitScript(
+      (now) => (Date.now = () => now),
+      fixtureManifest.initTimeMs + 2 * 3_600_000,
+    );
     await page.goto(`/${mode.query}`);
     await waitForLoaded(page);
 

@@ -70,7 +70,7 @@ export class AppUI {
   private readonly unitBtn: HTMLButtonElement;
   private readonly ranges = new Map<string, HTMLElement>();
   private readonly chips = new Map<string, HTMLButtonElement>();
-  private readonly layers: { config: LayerConfig; colormap: Colormap }[];
+  private readonly layers: { config: LayerConfig }[];
   private readonly axisTicks: HTMLElement[] = [];
   private maxHours = 48;
   /** Play state the button currently shows. */
@@ -81,7 +81,7 @@ export class AppUI {
 
   constructor(
     root: HTMLElement,
-    layers: { config: LayerConfig; colormap: Colormap }[],
+    layers: { config: LayerConfig; colormap: Colormap; on: boolean }[],
     cb: UICallbacks,
   ) {
     this.cb = cb;
@@ -95,11 +95,11 @@ export class AppUI {
 
     this.layers = layers;
     const chipRow = el("div", "chip-row", top);
-    for (const { config, colormap } of layers) {
-      const chip = el("button", "chip chip-on", chipRow);
+    for (const { config, colormap, on } of layers) {
+      const chip = el("button", on ? "chip chip-on" : "chip", chipRow);
       chip.type = "button";
       chip.dataset.layer = config.id;
-      chip.setAttribute("aria-pressed", "true");
+      chip.setAttribute("aria-pressed", String(on));
       const label = el("span", "chip-label", chip);
       label.textContent = config.label;
       const bar = el("span", "chip-gradient", chip);
@@ -358,7 +358,7 @@ export class AppUI {
   }
 
   setProgress(loaded: number, total: number): void {
-    const done = total > 0 && loaded >= total;
+    const done = loaded >= total;
     this.progressWrap.style.opacity = done ? "0" : "1";
     this.progressBar.style.width = total > 0 ? `${(loaded / total) * 100}%` : "0%";
   }

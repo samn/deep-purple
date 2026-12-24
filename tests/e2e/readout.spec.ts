@@ -236,8 +236,8 @@ test.describe("loading priority", () => {
     const order: string[] = [];
     page.on("request", (req) => {
       const url = req.url();
-      // Frame data: virtual chunks resolve to NOAA's GRIB archive.
-      if (url.includes("noaa-hrrr-bdp-pds")) order.push("frame");
+      // Frame data: ranges of the GRIB files in NOAA's archive.
+      if (url.endsWith(".grib2")) order.push("frame");
       // Any request to the separate time-optimized store is the readout.
       else if (url.includes("noaa-hrrr-forecast-48-hour/v0.1.0")) order.push("point");
     });

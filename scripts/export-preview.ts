@@ -1,6 +1,6 @@
 /**
  * Builds a fully self-contained HTML preview of the app: replays the
- * recorded e2e fixtures through the real store + decode + reprojection
+ * recorded e2e fixtures through the real read + decode + reprojection
  * pipeline, renders each coarse lead as an indexed PNG per layer, and wraps
  * them in the app's UI chrome (scrubber, play/pause, layer chips).
  *
@@ -9,7 +9,7 @@
 import { deflateSync } from "node:zlib";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { LAYERS, MAP_STORE_URLS } from "../src/config.ts";
+import { LAYERS, MAP_PRODUCTS } from "../src/config.ts";
 import {
   makeLut,
   makeQuantizer,
@@ -18,9 +18,9 @@ import {
   SMOKE_COLORMAP,
 } from "../src/lib/colormap.ts";
 import { HRRR_GRID } from "../src/lib/lcc.ts";
+import { findLatestRun, loadFrame } from "../src/lib/noaa.ts";
 import { buildIndexMap, lonLatToMercator } from "../src/lib/reproject.ts";
 import { spliceRuns } from "../src/lib/splice.ts";
-import { loadField, openHrrrDataset } from "../src/lib/store.ts";
 
 const FIXTURE_DIR = join(import.meta.dirname, "..", "tests", "fixtures", "http");
 const OUT = process.argv[2] ?? join(import.meta.dirname, "..", "preview.html");
@@ -36,6 +36,7 @@ interface Entry {
   contentType: string;
 }
 const manifest = JSON.parse(readFileSync(join(FIXTURE_DIR, "manifest.json"), "utf8")) as {
+  recordedAt: string;
   initTimeMs: number;
   coarseLeads: number[];
   entries: Entry[];
@@ -120,20 +121,9 @@ function encodeIndexedPng(
 const map = buildIndexMap(HRRR_GRID, WIDTH, HRRR_GRID.ny, HRRR_GRID.nx);
 // Same splice the worker builds, so `manifest.coarseLeads` index the same
 // hours here as they do in the app.
-const datasets = await Promise.all(
-  MAP_STORE_URLS.map((url) =>
-    openHrrrDataset(
-      url,
-      LAYERS.map((l) => ({ name: l.arrayName, scale: l.scale })),
-    ),
-  ),
-);
-const timeline = spliceRuns(
-  datasets.map((d) => ({
-    initTimeMs: d.initTimes[d.latestInitIndex]!.getTime(),
-    leadHours: d.leadTimeHours,
-  })),
-);
+const recordedAtMs = new Date(manifest.recordedAt).getTime();
+const runs = await Promise.all(MAP_PRODUCTS.map((p) => findLatestRun(p, recordedAtMs)));
+const timeline = spliceRuns(runs);
 
 const COLORMAPS = { smoke: SMOKE_COLORMAP, precip: PRECIP_COLORMAP } as const;
 const frames: Record<string, Record<number, string>> = { smoke: {}, precip: {} };
@@ -142,15 +132,8 @@ for (const layer of LAYERS) {
   const q = makeQuantizer(COLORMAPS[layer.id]);
   const lut = makeLut(COLORMAPS[layer.id]);
   for (const lead of manifest.coarseLeads) {
-    const source = timeline.sources[lead]!;
-    const dataset = datasets[source.runIndex]!;
-    const { values, ny, nx } = await loadField(
-      dataset,
-      { name: layer.arrayName, scale: layer.scale },
-      dataset.latestInitIndex,
-      source.leadIndex,
-    );
-    const { data } = quantizeField(q, values, ny, nx, 1);
+    const values = await loadFrame(runs, timeline.sources[lead]!, layer);
+    const { data } = quantizeField(q, values, HRRR_GRID.ny, HRRR_GRID.nx, 1);
     const px = new Uint8Array(map.width * map.height);
     for (let i = 0; i < map.indices.length; i++) {
       const idx = map.indices[i]!;

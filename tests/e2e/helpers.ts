@@ -8,13 +8,13 @@ interface FixtureManifest {
   /** Hour 0 of the spliced timeline: the newest recorded init. */
   initTimeMs: number;
   /**
-   * Last forecast hour the recorded stores splice to. Depends on the gap
+   * Last forecast hour the recorded runs splice to. Depends on the gap
    * between the two runs' inits, so it is not always 48 — specs that scrub to
    * the end of the timeline must read it from here.
    */
   maxHours: number;
-  /** One entry per spliced map store, newest init first in `MAP_STORE_URLS` order. */
-  stores: { url: string; initTimeIso: string; latestInitIndex: number; frames: number }[];
+  /** The spliced runs, in `MAP_PRODUCTS` order. */
+  runs: { reachHours: number; initTimeIso: string; frames: number }[];
   /** Frame indices the app's first progressive pass requests. */
   coarseLeads: number[];
   /** Location whose point-readout series is recorded. */
@@ -37,8 +37,9 @@ const basemapStyle = readFileSync(
 );
 
 /**
- * Serve all recorded store/data traffic and a local basemap style; any other
- * external request 404s so tests are fully offline and deterministic.
+ * Serve all recorded forecast traffic and a local basemap style; any other
+ * external request 404s so tests are fully offline and deterministic (and so a
+ * run newer than the recorded ones looks unpublished).
  */
 export async function routeFixtures(context: BrowserContext): Promise<void> {
   const byKey = new Map<string, FixtureManifest["entries"][number]>();

@@ -69,29 +69,14 @@ describe("isTransientLoadError", () => {
   it("retries timeouts, network drops, throttling and server errors", () => {
     expect(isTransientLoadError(new TimeoutError("timed out"))).toBe(true);
     expect(isTransientLoadError(new TypeError("Failed to fetch"))).toBe(true);
-    expect(
-      isTransientLoadError(
-        err("Failed to fetch virtual chunk from https://x/y.grib2: 503 Service Unavailable"),
-      ),
-    ).toBe(true);
-    expect(isTransientLoadError(err("HTTP 500 Internal Server Error for https://x/y"))).toBe(true);
-    expect(
-      isTransientLoadError(
-        err("Failed to fetch virtual chunk from https://x: 429 Too Many Requests"),
-      ),
-    ).toBe(true);
+    expect(isTransientLoadError(err("HTTP 500 for https://x/y"))).toBe(true);
+    expect(isTransientLoadError(err("HTTP 503 for https://x/y"))).toBe(true);
+    expect(isTransientLoadError(err("HTTP 429 for https://x/y"))).toBe(true);
   });
 
-  it("gives up on missing objects, refusals and corrupt data", () => {
-    expect(
-      isTransientLoadError(
-        err("Failed to fetch virtual chunk from https://x/y.grib2: 404 Not Found"),
-      ),
-    ).toBe(false);
-    expect(isTransientLoadError(err("HTTP 403 Forbidden for https://x/y"))).toBe(false);
+  it("gives up on missing files, refusals and corrupt data", () => {
+    expect(isTransientLoadError(err("HTTP 404 for https://x/y"))).toBe(false);
+    expect(isTransientLoadError(err("HTTP 403 for https://x/y"))).toBe(false);
     expect(isTransientLoadError(err("Packed data ends early", "GribDecodeError"))).toBe(false);
-    expect(isTransientLoadError(err("Object not found: manifests/ABC", "NotFoundError"))).toBe(
-      false,
-    );
   });
 });

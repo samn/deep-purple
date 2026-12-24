@@ -1,18 +1,18 @@
 /**
- * Data worker: owns the icechunk stores, decodes GRIB chunks, quantizes
- * fields, and paints requested frames into RGBA canvas pixels. Frames, the
+ * Data worker: reads forecast fields, decodes their GRIB messages, quantizes
+ * them, and paints requested frames into RGBA canvas pixels. Frames, the
  * reprojection index map, and the palette LUTs all live here so the main
  * thread only ever blits finished pixels.
  *
  * The map is spliced from two forecast products (hourly to +18 h, six-hourly
  * to +48 h — see `lib/splice.ts`), so a "lead index" here is an hour of the
- * spliced timeline; which store, init and lead actually serve it is this
+ * spliced timeline; which run and lead actually serve it is this
  * module's business and nothing outside it needs to know.
  */
 import {
   FRAME_LOAD_RETRY,
   LAYERS,
-  LOAD_PASSES,
+  MAP_PRODUCTS,
   POINT_STORE_URL,
   POINT_VARIABLES,
   TEMPERATURE_VARIABLE,
@@ -28,33 +28,26 @@ import {
   type Quantizer,
 } from "../lib/colormap.ts";
 import { HRRR_GRID } from "../lib/lcc.ts";
+import { findLatestRun, loadFrame } from "../lib/noaa.ts";
 import { packBits, unpackBits } from "../lib/packbits.ts";
 import { buildIndexMap, paintFrame, type IndexMap } from "../lib/reproject.ts";
-import { isTransientLoadError, withRetry } from "../lib/retry.ts";
+import { withRetry } from "../lib/retry.ts";
 import {
   isNewerTimeline,
   spliceRuns,
-  type FrameSource,
+  type ForecastRun,
   type SplicedTimeline,
 } from "../lib/splice.ts";
-import {
-  loadField,
-  loadPointSeries,
-  openHrrrDataset,
-  openPointDataset,
-  type HrrrDataset,
-  type PointDataset,
-} from "../lib/store.ts";
+import { loadPointSeries, openPointDataset, type PointDataset } from "../lib/store.ts";
 import * as zarr from "zarrita";
-import type { MainToWorker, PaintRequest, SampleRequest, WorkerToMain } from "./protocol.ts";
-import { progressiveLeadOrder } from "./schedule.ts";
-
-// The stores' coordinate arrays (init_time, lead_time) are blosc-compressed,
-// and zarrita only imports its ~600 kB blosc codec when it first meets one:
-// after the repo, snapshot and array metadata round trips. Start that import
-// now so the download overlaps them instead of following them.
-// A failed prefetch is harmless: the real read imports it again and reports.
-void Promise.resolve(zarr.registry.get("blosc")?.()).catch(() => {});
+import type {
+  MainToWorker,
+  OpenRequest,
+  PaintRequest,
+  SampleRequest,
+  WorkerToMain,
+} from "./protocol.ts";
+import { loadOrder, type LoadStep } from "./schedule.ts";
 
 const COLORMAPS = { precip: PRECIP_COLORMAP, smoke: SMOKE_COLORMAP } as const;
 
@@ -101,19 +94,11 @@ function frameBytes(layer: LayerState, leadIndex: number): Uint8Array | null {
   return out;
 }
 
-/** The spliced stores, indexed by `FrameSource.runIndex`. */
-let runs: HrrrDataset[] = [];
-/** Per timeline hour, which run and lead to read. Parallel to the frames. */
-let frameSources: FrameSource[] = [];
-/** Hour 0 of the spliced timeline, epoch ms. */
-let baseInitMs = 0;
-/** What was opened, so `checkLatest` can open it again and compare. */
-let opened: {
-  storeUrls: string[];
-  specs: { name: string; scale: number }[];
-  timeline: SplicedTimeline;
-} | null = null;
+/** The spliced runs, indexed by `FrameSource.runIndex`. */
+let runs: ForecastRun[] = [];
+let timeline: SplicedTimeline | null = null;
 let layers: LayerState[] = [];
+/** Canvas renderer only: the GPU one reprojects in its shader. */
 let indexMap: IndexMap | null = null;
 let downsample = 1;
 let sendFrameBytes = false;
@@ -121,159 +106,133 @@ let frameNy = 0;
 let frameNx = 0;
 
 /**
- * Open every map store, keeping the ones that answer. dynamical.org publishes
- * the two products independently, so one being briefly unreachable (or having
- * no complete init yet) should cost the hours only it can serve, not the map:
- * losing the 18-hour store leaves a slightly staler 0–48 h timeline, losing
- * the 48-hour one leaves a fresh 0–18 h timeline. Only losing both is fatal.
+ * Find the latest run of every product, keeping the ones that answer. One
+ * failing should cost the hours only it can serve, not the map: without the
+ * hourly run there is a slightly staler 0–48 h timeline, without the six-hourly
+ * one a fresh 0–18 h timeline. Only losing both is fatal.
  */
-async function openMapStores(
-  storeUrls: string[],
-  specs: { name: string; scale: number }[],
-): Promise<HrrrDataset[]> {
-  const results = await Promise.allSettled(storeUrls.map((url) => openHrrrDataset(url, specs)));
-  const datasets: HrrrDataset[] = [];
+async function findRuns(nowMs: number): Promise<ForecastRun[]> {
+  const results = await Promise.allSettled(MAP_PRODUCTS.map((p) => findLatestRun(p, nowMs)));
+  const found: ForecastRun[] = [];
   results.forEach((result, i) => {
-    if (result.status === "fulfilled") datasets.push(result.value);
-    else console.warn(`map store unavailable (${storeUrls[i]}):`, result.reason);
+    if (result.status === "fulfilled") found.push(result.value);
+    else console.warn(`no ${MAP_PRODUCTS[i]!.reachHours}-hour run:`, result.reason);
   });
-  if (datasets.length === 0) {
-    const first = results[0];
-    throw first && first.status === "rejected"
-      ? (first.reason as Error)
-      : new Error("No map store could be opened");
-  }
-  return datasets;
+  const first = results[0];
+  if (found.length === 0 && first?.status === "rejected") throw first.reason;
+  return found;
 }
 
-async function handleOpen(
-  storeUrls: string[],
-  layerIds: string[],
-  factor: number,
-  canvasWidth: number,
-) {
-  layers = layerIds.map((id) => {
-    const config = LAYERS.find((l) => l.id === id);
-    if (!config) throw new Error(`Unknown layer ${id}`);
-    return {
-      config,
-      quantizer: makeQuantizer(COLORMAPS[config.id]),
-      lut: makeLut(COLORMAPS[config.id]),
-      frames: [],
-      decoded: new Map(),
-    };
-  });
-  downsample = factor;
-  frameNy = Math.ceil(HRRR_GRID.ny / factor);
-  frameNx = Math.ceil(HRRR_GRID.nx / factor);
+async function handleOpen(req: OpenRequest) {
+  layers = LAYERS.map((config) => ({
+    config,
+    quantizer: makeQuantizer(COLORMAPS[config.id]),
+    lut: makeLut(COLORMAPS[config.id]),
+    frames: [],
+    decoded: new Map(),
+  }));
+  downsample = req.downsample;
+  sendFrameBytes = req.sendFrameBytes;
+  frameNy = Math.ceil(HRRR_GRID.ny / downsample);
+  frameNx = Math.ceil(HRRR_GRID.nx / downsample);
 
-  // Build the reprojection map while the store handshake round-trips.
-  const indexMapPromise = Promise.resolve().then(() =>
-    buildIndexMap(HRRR_GRID, canvasWidth, frameNy, frameNx),
-  );
-
-  const specs = layers.map((l) => ({ name: l.config.arrayName, scale: l.config.scale }));
-  const datasets = await openMapStores(storeUrls, specs);
-  const timeline = spliceDatasets(datasets);
-  opened = { storeUrls, specs, timeline };
-  runs = datasets;
-  frameSources = timeline.sources;
-  baseInitMs = timeline.initTimeMs;
-  for (const layer of layers) {
-    layer.frames = new Array<Uint8Array | null>(frameSources.length).fill(null);
-  }
-  indexMap = await indexMapPromise;
+  const lookup = findRuns(req.nowMs);
+  // Blocks the worker for a while, so only once the lookup's requests are out.
+  if (!sendFrameBytes) indexMap = buildIndexMap(HRRR_GRID, req.canvasWidth, frameNy, frameNx);
+  runs = await lookup;
+  timeline = spliceRuns(runs);
+  const { initTimeMs, leadHours } = timeline;
+  for (const layer of layers) layer.frames = new Array(leadHours.length).fill(null);
+  jobs = loadOrder(leadHours.length, req.saveData).map((step) => ({
+    ...step,
+    started: false,
+    done: false,
+  }));
 
   post({
     type: "opened",
-    initTimeMs: baseInitMs,
-    leadHours: timeline.leadHours,
-    indexWidth: indexMap.width,
-    indexHeight: indexMap.height,
-    corners: indexMap.corners,
+    initTimeMs,
+    leadHours,
+    placement: indexMap && {
+      width: indexMap.width,
+      height: indexMap.height,
+      corners: indexMap.corners,
+    },
   });
 }
 
-function spliceDatasets(datasets: HrrrDataset[]): SplicedTimeline {
-  return spliceRuns(
-    datasets.map((d) => ({
-      initTimeMs: d.initTimes[d.latestInitIndex]!.getTime(),
-      leadHours: d.leadTimeHours,
-    })),
-  );
+async function handleCheckLatest(nowMs: number): Promise<void> {
+  if (!timeline) return;
+  const fresh = spliceRuns(await findRuns(nowMs));
+  post({ type: "latest", newer: isNewerTimeline(timeline, fresh) });
 }
 
-async function handleCheckLatest(): Promise<void> {
-  if (!opened) return;
-  const fresh = spliceDatasets(await openMapStores(opened.storeUrls, opened.specs));
-  post({ type: "latest", newer: isNewerTimeline(opened.timeline, fresh) });
+interface FrameJob extends LoadStep {
+  started: boolean;
+  /** Loaded, or given up on. */
+  done: boolean;
 }
 
-async function handleLoadAll() {
-  if (frameSources.length === 0) throw new Error("Store not opened");
-  const passes = progressiveLeadOrder(frameSources.length, LOAD_PASSES);
-  const total = passes.reduce((a, p) => a + p.length, 0) * layers.length;
-  let loaded = 0;
-  let firstPassDone = false;
-  const firstPassCount = passes[0]!.length * layers.length;
+/** Every frame of the forecast, in loading order. */
+let jobs: FrameJob[] = [];
+/** Layers whose frames are wanted; the others' jobs wait. */
+let wanted = new Set<string>();
+let loading = 0;
+const CONCURRENCY = 6;
 
-  const queue: { layer: LayerState; leadIndex: number }[] = [];
-  for (const pass of passes) {
-    for (const leadIndex of pass) {
-      for (const layer of layers) queue.push({ layer, leadIndex });
-    }
+function handleLoad(layerIds: string[]): void {
+  wanted = new Set(layerIds);
+  postProgress();
+  startLoads();
+}
+
+function postProgress(): void {
+  const relevant = jobs.filter((job) => wanted.has(job.layerId));
+  post({
+    type: "progress",
+    loaded: relevant.filter((job) => job.done).length,
+    total: relevant.length,
+    firstPassDone: relevant.every((job) => job.done || !job.firstPass),
+  });
+}
+
+function startLoads(): void {
+  while (loading < CONCURRENCY) {
+    const job = jobs.find((j) => !j.started && wanted.has(j.layerId));
+    if (!job) return;
+    job.started = true;
+    loading++;
+    void loadJob(job).finally(() => {
+      job.done = true;
+      loading--;
+      postProgress();
+      startLoads();
+    });
   }
+}
 
-  const CONCURRENCY = 6;
-  let next = 0;
-  const runOne = async () => {
-    while (next < queue.length) {
-      const job = queue[next++]!;
-      try {
-        const source = frameSources[job.leadIndex]!;
-        const run = runs[source.runIndex]!;
-        const { values, ny, nx } = await withRetry(
-          (signal) =>
-            loadField(
-              run,
-              { name: job.layer.config.arrayName, scale: job.layer.config.scale },
-              run.latestInitIndex,
-              source.leadIndex,
-              signal,
-            ),
-          { ...FRAME_LOAD_RETRY, retryable: isTransientLoadError },
-        );
-        // Fields averaged over the preceding hour (precip rate) are all-missing
-        // at a run's lead 0. Fail the frame so the map shows the nearest real
-        // one at that hour instead of drawing nothing.
-        if (!values.some((v) => !Number.isNaN(v))) throw new Error("no data at this lead time");
-        const q = quantizeField(job.layer.quantizer, values, ny, nx, downsample);
-        // Held compressed on either side: raw, 44 hours x 2 layers of 1.9 MB
-        // frames would be ~170 MB of tab memory.
-        const packed = packBits(q.data);
-        if (sendFrameBytes) {
-          post(
-            { type: "frameLoaded", layerId: job.layer.config.id, leadIndex: job.leadIndex, packed },
-            [packed.buffer],
-          );
-        } else {
-          job.layer.frames[job.leadIndex] = packed;
-          post({ type: "frameLoaded", layerId: job.layer.config.id, leadIndex: job.leadIndex });
-        }
-      } catch (e) {
-        post({
-          type: "frameError",
-          layerId: job.layer.config.id,
-          leadIndex: job.leadIndex,
-          message: e instanceof Error ? e.message : String(e),
-        });
-      }
-      loaded++;
-      if (!firstPassDone && loaded >= firstPassCount) firstPassDone = true;
-      post({ type: "progress", loaded, total, firstPassDone });
+async function loadJob({ layerId, leadIndex }: FrameJob): Promise<void> {
+  try {
+    const layer = layers.find((l) => l.config.id === layerId)!;
+    const values = await loadFrame(runs, timeline!.sources[leadIndex]!, layer.config);
+    const q = quantizeField(layer.quantizer, values, HRRR_GRID.ny, HRRR_GRID.nx, downsample);
+    // Held compressed on either side: raw, 44 hours x 2 layers of 1.9 MB
+    // frames would be ~170 MB of tab memory.
+    const packed = packBits(q.data);
+    if (sendFrameBytes) {
+      post({ type: "frameLoaded", layerId, leadIndex, packed }, [packed.buffer]);
+    } else {
+      layer.frames[leadIndex] = packed;
+      post({ type: "frameLoaded", layerId, leadIndex });
     }
-  };
-  await Promise.all(Array.from({ length: CONCURRENCY }, runOne));
+  } catch (e) {
+    post({
+      type: "frameError",
+      layerId,
+      leadIndex,
+      message: e instanceof Error ? e.message : String(e),
+    });
+  }
 }
 
 /**
@@ -317,10 +276,17 @@ function handlePaint(req: PaintRequest): void {
  */
 let pointDataset: Promise<PointDataset> | null = null;
 function ensurePointDataset(): Promise<PointDataset> {
-  pointDataset ??= openPointDataset(
-    POINT_STORE_URL,
-    POINT_VARIABLES.map((v) => v.arrayName),
-  ).catch((e: unknown) => {
+  // The store's arrays are blosc-compressed, and zarrita only imports its
+  // ~600 kB blosc codec when it first meets one, several round trips in. Start
+  // that now so the download overlaps them. A failed prefetch is harmless: the
+  // real read imports it again and reports.
+  void Promise.resolve(zarr.registry.get("blosc")?.()).catch(() => {});
+  const names = POINT_VARIABLES.map((v) => v.arrayName);
+  // One attempt: the main thread re-requests a failed readout itself.
+  pointDataset ??= withRetry(() => openPointDataset(POINT_STORE_URL, names), {
+    ...FRAME_LOAD_RETRY,
+    attempts: 1,
+  }).catch((e: unknown) => {
     pointDataset = null;
     throw e;
   });
@@ -336,6 +302,8 @@ let sampleAbort: { requestId: number; controller: AbortController } | null = nul
  * map keeps working regardless of what happens here.
  */
 async function handleSample(req: SampleRequest): Promise<void> {
+  // Only ever asked for once frames have loaded.
+  const baseInitMs = timeline!.initTimeMs;
   const fail = (retryable: boolean, message: string) =>
     post({ type: "sampleFailed", requestId: req.requestId, retryable, message });
 
@@ -398,15 +366,14 @@ self.onmessage = (ev: MessageEvent<MainToWorker>) => {
   const fail = (e: unknown) =>
     post({ type: "error", message: e instanceof Error ? e.message : String(e) });
   if (msg.type === "open") {
-    sendFrameBytes = msg.sendFrameBytes;
-    handleOpen(msg.storeUrls, msg.layerIds, msg.downsample, msg.canvasWidth).catch(fail);
-  } else if (msg.type === "loadAll") {
-    handleLoadAll().catch(fail);
+    handleOpen(msg).catch(fail);
+  } else if (msg.type === "load") {
+    handleLoad(msg.layerIds);
   } else if (msg.type === "paint") {
     handlePaint(msg);
   } else if (msg.type === "checkLatest") {
     // A failed check just means no update offer this time.
-    handleCheckLatest().catch((e) => console.warn("update check failed:", e));
+    handleCheckLatest(msg.nowMs).catch((e) => console.warn("update check failed:", e));
   } else if (msg.type === "sample") {
     // Sampling failures must never surface as a fatal store error; the map
     // and animation work fine without the readout.

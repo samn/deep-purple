@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { fixtureManifest, gotoApp, routeFixtures, waitForLoaded } from "./helpers.ts";
 
 test.describe("playback", () => {
@@ -43,8 +43,8 @@ test.describe("playback", () => {
     // six-hourly run in these fixtures — and the timeline reaches as far as the
     // six-hourly run's +48 h lands from there, which is short of +48.
     const init = new Date(fixtureManifest.initTimeMs).toISOString();
-    expect(fixtureManifest.stores[0]!.initTimeIso).toBe(init);
-    expect(fixtureManifest.stores[1]!.initTimeIso).not.toBe(init);
+    expect(fixtureManifest.runs[0]!.initTimeIso).toBe(init);
+    expect(fixtureManifest.runs[1]!.initTimeIso).not.toBe(init);
     expect(fixtureManifest.maxHours).toBeLessThan(48);
 
     await expect(page.locator(".scrubber")).toHaveAttribute(
@@ -57,26 +57,45 @@ test.describe("playback", () => {
     expect(ticks[0]).toBe("0h");
 
     // Scrubbing to the far end lands on the last hour that has frames, not on
-    // a nominal +48 h the stores cannot serve.
+    // a nominal +48 h no run reaches.
     await page.locator(".scrubber").press("End");
     await expect(page.locator(".rel-label")).toHaveText(`+${fixtureManifest.maxHours}h`);
   });
 
-  test("draws frames from both spliced stores", async ({ context }) => {
+  test("draws frames from both spliced runs", async ({ context }) => {
     // The hourly run covers 0–18 h and the six-hourly one carries the tail; if
-    // the splice collapsed to one store, the map would either stop at +18 h or
+    // the splice collapsed to one run, the map would either stop at +18 h or
     // lose the fresher nose it was introduced for.
-    expect(fixtureManifest.stores.map((s) => s.frames)).toEqual([19, 25]);
+    expect(fixtureManifest.runs.map((r) => r.frames)).toEqual([19, 25]);
 
-    const hosts = new Set<string>();
+    const cycles = new Set<string>();
     const page = await context.newPage();
     page.on("request", (req) => {
-      const m = /noaa-hrrr-forecast-(18|48)-hour-virtual/.exec(req.url());
-      if (m) hosts.add(m[1]!);
+      const m = /hrrr\.(t\d\dz)\.wrfsfcf\d\d\.grib2$/.exec(req.url());
+      if (m) cycles.add(m[1]!);
     });
     await gotoApp(page);
     await waitForLoaded(page);
-    expect([...hosts].sort()).toEqual(["18", "48"]);
+    expect([...cycles].sort()).toEqual(["t12z", "t17z"]);
+  });
+
+  test("leaves the timeline alone once the user has moved it", async ({ context }) => {
+    const page = await context.newPage();
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    await page.route(/\.grib2$/, async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await gotoApp(page, "");
+    await expect(page.locator(".status")).toHaveText("Loading frames…");
+    await page.locator(".scrubber").fill("30");
+
+    release();
+    await waitForLoaded(page);
+    // Autoplay would have started on the first pass.
+    await expect(page.locator(".play-btn")).toHaveAttribute("aria-label", "Play animation");
+    await expect(page.locator(".rel-label")).toHaveText("+30h");
   });
 
   test("valid-time label reflects the forecast init time", async ({ page }) => {
@@ -103,6 +122,94 @@ test.describe("failure handling", () => {
     await page.goto("/?autoplay=0");
     await expect(page.locator(".status-error")).toBeVisible({ timeout: 20_000 });
     await expect(page.locator(".status-error")).toContainText("Could not load forecast data");
+  });
+
+  test("says so when a layer has no frames, rather than showing clear skies", async ({
+    context,
+    page,
+  }) => {
+    await routeFixtures(context);
+    await context.route(/\.grib2$/, (route) =>
+      route.fulfill({ status: 403, headers: { "access-control-allow-origin": "*" }, body: "" }),
+    );
+    await gotoApp(page);
+    await waitForLoaded(page);
+    const error = page.locator(".status-visible.status-error");
+    await expect(error).toHaveText("Could not load smoke and rain data");
+    // Only for layers the user is looking at.
+    await page.locator('.chip[data-layer="smoke"]').click();
+    await expect(error).toHaveText("Could not load rain data");
+  });
+
+  const hasForecast = (page: Page) =>
+    page.evaluate(() => {
+      const map = (window as unknown as { __map: { getLayer(id: string): unknown } }).__map;
+      return ["smoke", "precip"].every((id) => map.getLayer(id));
+    });
+
+  test("draws the forecast without a basemap", async ({ context, page }) => {
+    await routeFixtures(context);
+    await context.route("https://tiles.openfreemap.org/**", (route) =>
+      route.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "" }),
+    );
+    await gotoApp(page);
+    await waitForLoaded(page);
+    expect(await hasForecast(page)).toBe(true);
+  });
+
+  for (const gpu of [1, 0]) {
+    test(`redraws the forecast after losing the WebGL context (gpu=${gpu})`, async ({
+      context,
+      page,
+    }) => {
+      await routeFixtures(context);
+      await gotoApp(page, `?autoplay=0&gpu=${gpu}`);
+      await waitForLoaded(page);
+      // Clear of the bars, whose progress line may still be fading out.
+      const shot = () => page.screenshot({ clip: { x: 0, y: 150, width: 300, height: 250 } });
+      const before = await shot();
+      await page.evaluate(async () => {
+        const canvas = document.querySelector<HTMLCanvasElement>("canvas.maplibregl-canvas")!;
+        const lose = canvas.getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
+        const restored = new Promise((resolve) =>
+          canvas.addEventListener("webglcontextrestored", resolve, { once: true }),
+        );
+        lose.loseContext();
+        // Can't be restored until the loss has been handled.
+        setTimeout(() => lose.restoreContext(), 200);
+        await restored;
+      });
+      await expect.poll(() => hasForecast(page)).toBe(true);
+      await expect.poll(async () => (await shot()).equals(before)).toBe(true);
+    });
+  }
+});
+
+test.describe("hidden layers", () => {
+  test("aren't downloaded until shown, and stay hidden on the next visit", async ({
+    context,
+    page,
+  }) => {
+    await routeFixtures(context);
+    await gotoApp(page);
+    await waitForLoaded(page);
+    const smoke = page.locator('.chip[data-layer="smoke"]');
+    await smoke.click();
+
+    // Smoke fields run to hundreds of kB, rain to tens.
+    let smokeRequests = 0;
+    page.on("request", (r) => {
+      const [start, end] = (r.headers()["range"] ?? "").match(/\d+/g)?.map(Number) ?? [];
+      if (r.url().endsWith(".grib2") && end! - start! > 500_000) smokeRequests++;
+    });
+
+    await gotoApp(page);
+    await waitForLoaded(page);
+    await expect(smoke).toHaveAttribute("aria-pressed", "false");
+    expect(smokeRequests).toBe(0);
+
+    await smoke.click();
+    await expect.poll(() => smokeRequests).toBe(fixtureManifest.coarseLeads.length);
   });
 });
 
@@ -140,7 +247,7 @@ test.describe("long-open tab", () => {
   }) => {
     const tick = page.locator(".now-tick");
     const before = await tick.evaluate((el) => (el as HTMLElement).style.left);
-    const reopened = page.waitForRequest((r) => r.url().endsWith(".icechunk/repo"));
+    const looked = page.waitForRequest((r) => r.url().endsWith(".t18z.wrfsfcf18.grib2.idx"));
 
     // 20 minutes on, the tab returns to the foreground.
     await page.clock.setFixedTime(
@@ -148,21 +255,21 @@ test.describe("long-open tab", () => {
     );
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 
-    await reopened;
+    await looked;
     expect(await tick.evaluate((el) => (el as HTMLElement).style.left)).not.toBe(before);
-    // The recorded stores haven't moved on, so nothing is offered.
+    // There is no newer run in the recording, so nothing is offered.
     await page.waitForTimeout(1000);
     await expect(page.locator(".update-notice")).toHaveCount(0);
   });
 
   test("doesn't re-check right away", async ({ page }) => {
-    let reopened = false;
+    let looked = false;
     page.on("request", (r) => {
-      if (r.url().endsWith(".icechunk/repo")) reopened = true;
+      if (r.url().endsWith(".idx")) looked = true;
     });
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await page.waitForTimeout(1000);
-    expect(reopened).toBe(false);
+    expect(looked).toBe(false);
   });
 
   test("offers a newer run, and loads it on request", async ({ page }) => {

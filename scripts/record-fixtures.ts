@@ -1,20 +1,21 @@
 /**
- * Records the HTTP traffic needed for deterministic Playwright tests: opens
- * the real icechunk stores, splices them exactly as the worker does, loads the
- * coarse-pass frames for both overlay layers, and samples the point-readout
+ * Records the HTTP traffic needed for deterministic Playwright tests: finds the
+ * latest runs in NOAA's archive, splices them exactly as the worker does, loads
+ * the coarse-pass frames for both overlay layers, and samples the point-readout
  * variables, saving every request body to tests/fixtures/http/ plus a manifest
  * keyed by URL + Range header. The Playwright suite replays these with
  * page.route.
  *
- * Because everything the app reads is replayed — including the coordinate
- * arrays and chunk manifests — the recorded stores are frozen at record time,
- * and with them the splice: the init times, which store serves each hour, and
- * how far the timeline reaches. The manifest carries those out to the specs.
+ * Anything not recorded replays as a 404, which is how a run that isn't
+ * published yet looks, so the recording freezes the splice: the init times,
+ * which run serves each hour, and how far the timeline reaches. The manifest
+ * carries those out to the specs.
  *
  * Incremental by default: bodies already in the manifest are replayed from
- * disk rather than refetched, so the recorded init time — and therefore the
- * committed visual snapshots — stay put while new requests are appended. Pass
- * --fresh to wipe the directory and re-record against the latest store init
+ * disk rather than refetched, and runs are looked up as of the original
+ * recording (NOAA keeps its archive), so the recorded init time — and therefore
+ * the committed visual snapshots — stay put while new requests are appended.
+ * Pass --fresh to wipe the directory and re-record against the latest runs
  * (this changes initTimeMs and requires `npm run test:e2e:update`).
  *
  * Usage: npm run record-fixtures [-- --fresh] [-- --prune]
@@ -28,13 +29,14 @@ import { join } from "node:path";
 import {
   LAYERS,
   LOAD_PASSES,
-  MAP_STORE_URLS,
+  MAP_PRODUCTS,
   POINT_STORE_URL,
   POINT_VARIABLES,
 } from "../src/config.ts";
 import { HRRR_GRID, makeGridTransform } from "../src/lib/lcc.ts";
+import { findLatestRun, loadFrame } from "../src/lib/noaa.ts";
 import { spliceRuns } from "../src/lib/splice.ts";
-import { loadField, loadPointSeries, openHrrrDataset, openPointDataset } from "../src/lib/store.ts";
+import { loadPointSeries, openPointDataset } from "../src/lib/store.ts";
 import { progressiveLeadOrder } from "../src/worker/schedule.ts";
 
 const OUT_DIR = join(import.meta.dirname, "..", "tests", "fixtures", "http");
@@ -61,8 +63,13 @@ if (fresh) rmSync(OUT_DIR, { recursive: true, force: true });
 mkdirSync(OUT_DIR, { recursive: true });
 
 const entries = new Map<string, FixtureEntry>();
+let recordedAt = new Date().toISOString();
 if (!fresh && existsSync(MANIFEST)) {
-  const prior = JSON.parse(readFileSync(MANIFEST, "utf8")) as { entries: FixtureEntry[] };
+  const prior = JSON.parse(readFileSync(MANIFEST, "utf8")) as {
+    recordedAt: string;
+    entries: FixtureEntry[];
+  };
+  recordedAt = prior.recordedAt;
   for (const e of prior.entries) entries.set(`${e.url}|${e.range}`, e);
   console.log(`reusing ${entries.size} recorded entries (pass --fresh to re-record from scratch)`);
 }
@@ -117,45 +124,25 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   return res;
 }) as typeof fetch;
 
-const datasets = await Promise.all(
-  MAP_STORE_URLS.map((url) =>
-    openHrrrDataset(
-      url,
-      LAYERS.map((l) => ({ name: l.arrayName, scale: l.scale })),
-    ),
-  ),
+const runs = await Promise.all(
+  MAP_PRODUCTS.map((p) => findLatestRun(p, new Date(recordedAt).getTime())),
 );
-const timeline = spliceRuns(
-  datasets.map((d) => ({
-    initTimeMs: d.initTimes[d.latestInitIndex]!.getTime(),
-    leadHours: d.leadTimeHours,
-  })),
-);
+const timeline = spliceRuns(runs);
 const initTime = new Date(timeline.initTimeMs);
 const maxHours = timeline.leadHours.at(-1)!;
-datasets.forEach((d, i) => {
-  const frames = timeline.sources.filter((s) => s.runIndex === i).length;
-  console.log(
-    `store ${MAP_STORE_URLS[i]}\n  init ${d.initTimes[d.latestInitIndex]!.toISOString()} ` +
-      `(index ${d.latestInitIndex}), serving ${frames} of the spliced timeline's hours`,
-  );
-});
-console.log(`\nrecording init ${initTime.toISOString()}, +0..+${maxHours}h`);
+const recordedRuns = runs.map((run, i) => ({
+  reachHours: MAP_PRODUCTS[i]!.reachHours,
+  initTimeIso: new Date(run.initTimeMs).toISOString(),
+  /** Timeline hours this run is the first choice for. */
+  frames: timeline.sources.filter((s) => s[0]!.runIndex === i).length,
+}));
+console.log(recordedRuns, `\nrecording init ${initTime.toISOString()}, +0..+${maxHours}h`);
 
 // Exactly the frames the app's first progressive pass asks for, each from the
-// store the splice picked for that hour.
+// run the app would read it from.
 const coarseLeads = progressiveLeadOrder(timeline.leadHours.length, LOAD_PASSES)[0]!;
 for (const layer of LAYERS) {
-  for (const lead of coarseLeads) {
-    const source = timeline.sources[lead]!;
-    const dataset = datasets[source.runIndex]!;
-    await loadField(
-      dataset,
-      { name: layer.arrayName, scale: layer.scale },
-      dataset.latestInitIndex,
-      source.leadIndex,
-    );
-  }
+  for (const lead of coarseLeads) await loadFrame(runs, timeline.sources[lead]!, layer);
 }
 
 // Point readout: a separate, time-optimized store with its own (six-hourly)
@@ -209,17 +196,12 @@ if (prune) {
 }
 
 const manifest = {
-  recordedAt: new Date().toISOString(),
+  recordedAt,
   initTimeMs: initTime.getTime(),
   initTimeIso: initTime.toISOString(),
   /** Last hour of the spliced timeline; not always 48. */
   maxHours,
-  stores: MAP_STORE_URLS.map((url, i) => ({
-    url,
-    initTimeIso: datasets[i]!.initTimes[datasets[i]!.latestInitIndex]!.toISOString(),
-    latestInitIndex: datasets[i]!.latestInitIndex,
-    frames: timeline.sources.filter((s) => s.runIndex === i).length,
-  })),
+  runs: recordedRuns,
   coarseLeads,
   point: { lon: POINT_LON, lat: POINT_LAT },
   entries: [...entries.values()],

@@ -31,22 +31,32 @@ describe("spliceRuns", () => {
     const t = spliceRuns([run18("2026-08-06T17:00Z"), run48("2026-08-06T12:00Z")]);
     // 0..18 from the hourly run, at its own lead numbers.
     for (let h = 0; h <= 18; h++) {
-      expect(t.sources[h]).toEqual({ runIndex: 0, leadIndex: h });
+      expect(t.sources[h]![0]).toEqual({ runIndex: 0, leadIndex: h });
     }
     // Past its reach, the six-hourly run takes over — at leads shifted by the
     // 5 h gap between the two inits, so the valid times still line up.
-    expect(t.sources[19]).toEqual({ runIndex: 1, leadIndex: 24 });
-    expect(t.sources[43]).toEqual({ runIndex: 1, leadIndex: 48 });
+    expect(t.sources[19]).toEqual([{ runIndex: 1, leadIndex: 24 }]);
+    expect(t.sources[43]).toEqual([{ runIndex: 1, leadIndex: 48 }]);
     expect(t.sources).toHaveLength(44);
+  });
+
+  it("lists the older run as a stand-in for hours both cover", () => {
+    const t = spliceRuns([run18("2026-08-06T17:00Z"), run48("2026-08-06T12:00Z")]);
+    expect(t.sources[7]).toEqual([
+      { runIndex: 0, leadIndex: 7 },
+      { runIndex: 1, leadIndex: 12 },
+    ]);
   });
 
   it("keeps every frame's valid time equal to its timeline hour", () => {
     const runs = [run18("2026-08-06T17:00Z"), run48("2026-08-06T12:00Z")];
     const t = spliceRuns(runs);
-    for (const [hour, source] of t.sources.entries()) {
-      const run = runs[source.runIndex]!;
-      const validMs = run.initTimeMs + run.leadHours[source.leadIndex]! * HOUR;
-      expect(validMs).toBe(t.initTimeMs + hour * HOUR);
+    for (const [hour, covering] of t.sources.entries()) {
+      for (const source of covering) {
+        const run = runs[source.runIndex]!;
+        const validMs = run.initTimeMs + run.leadHours[source.leadIndex]! * HOUR;
+        expect(validMs).toBe(t.initTimeMs + hour * HOUR);
+      }
     }
   });
 
@@ -54,8 +64,8 @@ describe("spliceRuns", () => {
     const t = spliceRuns([run18("2026-08-06T12:00Z"), run48("2026-08-06T12:00Z")]);
     expect(t.leadHours.at(-1)).toBe(48);
     // Same init, same data: the tie goes to the caller's order.
-    expect(t.sources[0]).toEqual({ runIndex: 0, leadIndex: 0 });
-    expect(t.sources[19]).toEqual({ runIndex: 1, leadIndex: 19 });
+    expect(t.sources[0]![0]).toEqual({ runIndex: 0, leadIndex: 0 });
+    expect(t.sources[19]![0]).toEqual({ runIndex: 1, leadIndex: 19 });
   });
 
   it("prefers the newer run even when it is listed second", () => {
@@ -63,7 +73,7 @@ describe("spliceRuns", () => {
     // not the order the stores are configured in.
     const t = spliceRuns([run18("2026-08-06T11:00Z"), run48("2026-08-06T12:00Z")]);
     expect(t.initTimeMs).toBe(at("2026-08-06T12:00Z"));
-    expect(t.sources[0]).toEqual({ runIndex: 1, leadIndex: 0 });
+    expect(t.sources[0]![0]).toEqual({ runIndex: 1, leadIndex: 0 });
     expect(t.leadHours.at(-1)).toBe(48);
   });
 
@@ -71,7 +81,7 @@ describe("spliceRuns", () => {
     const t = spliceRuns([run18("2026-08-06T17:00Z")]);
     expect(t.initTimeMs).toBe(at("2026-08-06T17:00Z"));
     expect(t.leadHours.at(-1)).toBe(18);
-    expect(t.sources.every((s) => s.runIndex === 0)).toBe(true);
+    expect(t.sources.flat().every((s) => s.runIndex === 0)).toBe(true);
   });
 
   it("stops at the first uncovered hour rather than leaving a gap", () => {
@@ -79,7 +89,7 @@ describe("spliceRuns", () => {
     // timeline must not resume on the far side of the hole.
     const t = spliceRuns([run18("2026-08-06T17:00Z"), run48("2026-08-04T12:00Z")]);
     expect(t.leadHours.at(-1)).toBe(18);
-    expect(t.sources.every((s) => s.runIndex === 0)).toBe(true);
+    expect(t.sources.flat().every((s) => s.runIndex === 0)).toBe(true);
   });
 
   it("ignores runs offset by a fractional hour", () => {
@@ -87,7 +97,7 @@ describe("spliceRuns", () => {
     // init sits between hours has no lead landing on one of ours.
     const t = spliceRuns([run18("2026-08-06T17:30Z"), run48("2026-08-06T12:00Z")]);
     expect(t.initTimeMs).toBe(at("2026-08-06T17:30Z"));
-    expect(t.sources.every((s) => s.runIndex === 0)).toBe(true);
+    expect(t.sources.flat().every((s) => s.runIndex === 0)).toBe(true);
     expect(t.leadHours.at(-1)).toBe(18);
   });
 
