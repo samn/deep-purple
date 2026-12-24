@@ -40,7 +40,7 @@ export class Timeline {
 
   /**
    * Change the end of the timeline. The forecast's length is only known once
-   * the stores are open — it depends how far apart the spliced runs' inits are
+   * the runs are found — it depends how far apart the spliced runs' inits are
    * — so the current time is pulled back inside the new range if it now sits
    * past the end.
    */

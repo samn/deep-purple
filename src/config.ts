@@ -1,39 +1,44 @@
-/** Application configuration: data store, variables, rendering. */
+/** Application configuration: data sources, variables, rendering. */
 import type { Quantity } from "./lib/units.ts";
 
 /**
- * NOAA HRRR, 18-hour forecast, map-optimized virtual store
- * (dynamical.org/catalog/noaa-hrrr-forecast-18-hour-virtual). HRRR runs this
- * forecast **every hour**, so it is at most an hour old — six times fresher
- * than the 48-hour product below, and correspondingly more skilful. It only
- * reaches +18 h.
+ * NOAA's public HRRR archive. The map reads its GRIB2 files directly: finding a
+ * run and a field's bytes takes a ~10 kB `.idx` listing per forecast hour (see
+ * `lib/noaa.ts`), where a store's catalogue of every run ever is megabytes.
  */
-export const STORE_18H_URL =
-  "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-18-hour-virtual/v0.1.0.icechunk";
+export const HRRR_BUCKET_URL = "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com";
+
+/** One of the forecast lengths HRRR is run at. */
+export interface ForecastProduct {
+  /** Hours between runs, counted from 00 UTC. */
+  everyHours: number;
+  /** Last lead hour of a run. */
+  reachHours: number;
+}
 
 /**
- * NOAA HRRR, 48-hour forecast, map-optimized virtual store
- * (dynamical.org/catalog/noaa-hrrr-forecast-48-hour-virtual). Run only at
- * 00/06/12/18 UTC, so its nose can be five hours stale — but it is the only
- * source for anything past +18 h, and carries the timeline's tail.
+ * The products `spliceRuns` joins on valid time, in preference order. The
+ * hourly run is at most an hour or two old, and correspondingly more skilful,
+ * but stops at +18 h; the six-hourly one can be five hours staler and carries
+ * the timeline's tail. Order only breaks ties between runs with the same init —
+ * otherwise the newer init always wins.
  */
-export const STORE_48H_URL =
-  "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-48-hour-virtual/v0.5.0.icechunk";
-
-/**
- * Map stores in preference order for `spliceRuns`, which joins them on valid
- * time: the hourly run serves the hours it covers, the six-hourly run extends
- * the timeline to +48 h. Order only breaks ties between runs with the same
- * init — otherwise the newer init always wins.
- */
-export const MAP_STORE_URLS = [STORE_18H_URL, STORE_48H_URL];
+export const MAP_PRODUCTS: ForecastProduct[] = [
+  { everyHours: 1, reachHours: 18 },
+  { everyHours: 6, reachHours: 48 },
+];
 
 export interface LayerConfig {
   id: "precip" | "smoke";
   label: string;
-  /** Zarr array name. */
-  arrayName: string;
-  /** Multiply raw store values by this to get metric display units. */
+  /** GRIB variable and level, as the `.idx` listings name them. */
+  gribName: string;
+  /**
+   * First lead hour holding a forecast. Rain is an average over the preceding
+   * hour, so NOAA fills a run's hour 0 with zeros, which would draw as "dry".
+   */
+  firstLead: number;
+  /** Multiply raw GRIB values by this to get metric display units. */
   scale: number;
   /** Physical quantity, so the legend can be relabelled per unit system. */
   quantity: Quantity;
@@ -45,7 +50,8 @@ export interface LayerConfig {
 export const PRECIP_LAYER: LayerConfig = {
   id: "precip",
   label: "Rain",
-  arrayName: "precipitation_rate_surface",
+  gribName: "PRATE:surface",
+  firstLead: 1,
   scale: 3600,
   quantity: "rate",
   range: [0.1, 100],
@@ -55,7 +61,8 @@ export const PRECIP_LAYER: LayerConfig = {
 export const SMOKE_LAYER: LayerConfig = {
   id: "smoke",
   label: "Smoke",
-  arrayName: "mass_density_8m",
+  gribName: "MASSDEN:8 m above ground",
+  firstLead: 0,
   scale: 1e9,
   quantity: "density",
   range: [2, 500],
@@ -96,9 +103,8 @@ export const POINT_VARIABLES: PointVariable[] = [TEMPERATURE_VARIABLE, DEWPOINT_
  * Time-optimized companion store for the point readout
  * (dynamical.org/catalog/noaa-hrrr-forecast-48-hour).
  *
- * The map reads *map-optimized* virtual stores, whose chunks are one whole
- * grid per (init, lead) — ideal for painting a frame, terrible for one cell:
- * 49 leads x 2 variables would be ~118 MB of GRIB to read 98 numbers. This
+ * The map's GRIB files hold one whole grid per (init, lead) — ideal for
+ * painting a frame, terrible for one cell: 49 leads x 2 variables would be ~118 MB of GRIB to read 98 numbers. This
  * store holds the same forecast rechunked with all 49 lead times together and
  * sharded across y/x, so a single cell's entire 48-hour series is one ~3 MB
  * inner-chunk read per variable — the whole readout costs ~6 MB at full hourly
@@ -126,7 +132,7 @@ export const READOUT_RETRY_DELAY_MS = 2000;
 /**
  * How often an open, visible tab looks for a newer forecast run. HRRR's
  * hourly run lands roughly every hour, so this keeps an unattended tab at
- * most about one run behind without re-reading store metadata constantly.
+ * most about one run behind. A check is a request or two per product.
  */
 export const UPDATE_CHECK_INTERVAL_MS = 15 * 60_000;
 
@@ -141,3 +147,6 @@ export const LOAD_PASSES = [6, 3, 1];
  * to free a slot held by a request that will never finish.
  */
 export const FRAME_LOAD_RETRY = { attempts: 3, timeoutMs: 60_000, backoffMs: 1000 };
+
+/** Limits for looking up the latest runs; each request is ~10 kB at most. */
+export const RUN_LOOKUP_RETRY = { attempts: 2, timeoutMs: 10_000, backoffMs: 500 };

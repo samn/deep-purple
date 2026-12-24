@@ -20,18 +20,15 @@ export class TimeoutError extends Error {
 }
 
 /**
- * Whether a failed store read is worth trying again. Corrupt data and 4xx
- * responses come back the same every time (a missing object stays missing);
- * timeouts, network drops, throttling and 5xx usually don't. Status codes only
- * reach us inside icechunk-js's error messages ("…: 404 Not Found", "HTTP 503
- * …"), so they are read from there.
+ * Whether a failed read is worth trying again. Corrupt data and 4xx responses
+ * come back the same every time (a missing file stays missing); timeouts,
+ * network drops, throttling and 5xx usually don't. `noaa.ts` words HTTP errors
+ * as "HTTP 503 for …".
  */
 export function isTransientLoadError(e: unknown): boolean {
   if (!(e instanceof Error)) return true;
-  // icechunk-js reports a 404 from its own storage as a NotFoundError whose
-  // message carries no status code.
-  if (e.name === "GribDecodeError" || e.name === "NotFoundError") return false;
-  const status = /(?:HTTP |: )([1-5]\d\d)\b/.exec(e.message)?.[1];
+  if (e.name === "GribDecodeError") return false;
+  const status = /^HTTP (\d{3}) /.exec(e.message)?.[1];
   if (!status) return true;
   const code = Number(status);
   return code >= 500 || code === 408 || code === 429;

@@ -7,7 +7,6 @@ import "./style.css";
 import {
   BASEMAP_STYLE_URL,
   LAYERS,
-  MAP_STORE_URLS,
   PRECIP_LAYER,
   READOUT_MAX_ATTEMPTS,
   READOUT_RETRY_DELAY_MS,
@@ -55,21 +54,47 @@ const canvasWidth = isCoarsePointer ? 1000 : 1600;
 
 const overlayRoot = document.getElementById("overlay")!;
 
-const enabled = new Map<string, boolean>(LAYERS.map((l) => [l.id, true]));
+const HIDDEN_LAYERS_KEY = "hrrr-map:hidden-layers";
+function loadHiddenLayers(): string[] {
+  try {
+    return (localStorage.getItem(HIDDEN_LAYERS_KEY) ?? "").split(",");
+  } catch {
+    // Private-mode / blocked storage: show everything.
+    return [];
+  }
+}
+const hiddenAtStart = loadHiddenLayers();
+const enabled = new Map<string, boolean>(LAYERS.map((l) => [l.id, !hiddenAtStart.includes(l.id)]));
+
+/** The user has taken over the timeline, so don't move it for them. */
+let timelineTouched = false;
 
 const ui = new AppUI(
   overlayRoot,
   [
-    { config: SMOKE_LAYER, colormap: SMOKE_COLORMAP },
-    { config: PRECIP_LAYER, colormap: PRECIP_COLORMAP },
+    { config: SMOKE_LAYER, colormap: SMOKE_COLORMAP, on: enabled.get("smoke")! },
+    { config: PRECIP_LAYER, colormap: PRECIP_COLORMAP, on: enabled.get("precip")! },
   ],
   {
-    onScrub: (t) => timeline.scrubTo(t),
-    onPlayToggle: () => timeline.toggle(),
+    onScrub: (t) => {
+      timelineTouched = true;
+      timeline.scrubTo(t);
+    },
+    onPlayToggle: () => {
+      timelineTouched = true;
+      timeline.toggle();
+    },
     onLayerToggle: (id, on) => {
       enabled.set(id, on);
+      try {
+        const hidden = LAYERS.map((l) => l.id).filter((l) => !enabled.get(l));
+        localStorage.setItem(HIDDEN_LAYERS_KEY, hidden.join(","));
+      } catch {
+        // The choice just won't persist; not worth surfacing.
+      }
       forecastLayers.get(id)?.setVisible(on);
       gpuLayers.get(id)?.setVisible(on);
+      if (frameStore) requestFrames();
       renderFrames();
     },
     onLocate: () => requestLocation(true),
@@ -91,7 +116,7 @@ function createMap(): maplibregl.Map {
       maxZoom: 11,
       attributionControl: {
         compact: true,
-        customAttribution: "Forecast: NOAA HRRR via dynamical.org (CC BY 4.0)",
+        customAttribution: "Forecast: NOAA HRRR; point readout via dynamical.org (CC BY 4.0)",
       },
     });
   } catch (e) {
@@ -104,15 +129,19 @@ function createMap(): maplibregl.Map {
 const map = createMap();
 map.touchPitch.disable();
 map.keyboard.enable();
+/** The map has a style, so layers can be added. */
+let styleReady = false;
 // Test hook: lets e2e specs assert on map state (center, layers).
 (window as unknown as { __map: maplibregl.Map }).__map = map;
 map.on("error", (e) => {
   // Basemap/tile errors shouldn't kill the app; the forecast overlay works
   // without them.
   console.warn("map error:", e.error?.message ?? e);
+  // It does need a style to be added to, though, so stand in an empty one.
+  if (!styleReady) map.setStyle({ version: 8, sources: {}, layers: [] });
 });
 
-// The spliced timeline's length isn't known until the stores are open (it
+// The spliced timeline's length isn't known until the runs are found (it
 // depends how far apart the two runs' inits are), so start at the 48 h maximum
 // and narrow it in the "opened" handler.
 const timeline = new Timeline({ maxHours: 48 });
@@ -122,11 +151,12 @@ const worker = new Worker(new URL("./worker/dataWorker.ts", import.meta.url), { 
 (window as unknown as { __worker: Worker }).__worker = worker;
 worker.postMessage({
   type: "open",
-  storeUrls: MAP_STORE_URLS,
-  layerIds: LAYERS.map((l) => l.id),
+  nowMs: Date.now(),
   downsample,
   canvasWidth,
   sendFrameBytes: useGpu,
+  // Not in TypeScript's DOM types: Chromium-only.
+  saveData: (navigator as { connection?: { saveData?: boolean } }).connection?.saveData ?? false,
 } satisfies MainToWorker);
 
 let frameStore: FrameStore | null = null;
@@ -161,33 +191,43 @@ const gpuLayers = new Map<string, GpuForecastLayer>(
       ])
     : [],
 );
-let layersAdded = false;
 let placement: OverlayPlacement | null = null;
 let started = false;
-let mapLoaded = false;
 let renderQueued = false;
 
+/** Load the visible layers' frames; hidden ones wait until they're shown. */
+function requestFrames(): void {
+  const layerIds = LAYERS.map((l) => l.id).filter((id) => enabled.get(id));
+  worker.postMessage({ type: "load", layerIds } satisfies MainToWorker);
+}
+
 map.on("load", () => {
-  mapLoaded = true;
   // Start with the compact attribution collapsed so it never covers the
   // timeline on small screens (it stays one tap away behind the ⓘ button).
   document.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
   document.querySelector(".maplibregl-ctrl-attrib")?.removeAttribute("open");
+});
+
+// Not "load", which waits for every basemap tile. This also fires again when
+// MapLibre rebuilds the style after losing its WebGL context, which drops
+// custom layers but restores canvas ones.
+map.on("style.load", () => {
+  styleReady = true;
   maybeAddLayers();
 });
 
 function maybeAddLayers(): void {
-  if (!mapLoaded || !placement || layersAdded) return;
-  layersAdded = true;
+  if (!styleReady || !frameStore || map.getLayer(SMOKE_LAYER.id)) return;
   // Smoke below precip so rain cells stay readable over smoke plumes.
   for (const config of [SMOKE_LAYER, PRECIP_LAYER]) {
     const gpuLayer = gpuLayers.get(config.id);
     if (gpuLayer) {
       map.addLayer(gpuLayer);
       gpuLayer.setVisible(enabled.get(config.id) ?? true);
-    } else {
+    } else if (placement) {
       const layer = new ForecastLayer(map, config.id, placement);
       layer.addTo();
+      layer.setVisible(enabled.get(config.id) ?? true);
       forecastLayers.set(config.id, layer);
     }
   }
@@ -304,23 +344,19 @@ worker.onmessage = (ev: MessageEvent<WorkerToMain>) => {
         msg.leadHours,
       );
       frameStore.onFrame(renderFrames);
-      placement = {
-        width: msg.indexWidth,
-        height: msg.indexHeight,
-        corners: msg.corners,
-      };
+      placement = msg.placement;
       const maxHours = msg.leadHours[msg.leadHours.length - 1] ?? 48;
       timeline.setMaxHours(maxHours);
       // Open on "now" (the run's start is already an hour or two old); 0 if now is outside the forecast.
       const nowHours = (Date.now() - msg.initTimeMs) / 3_600_000;
       timeline.start = nowHours >= 0 && nowHours < maxHours ? nowHours : 0;
-      timeline.t = timeline.start;
+      if (!timelineTouched) timeline.t = timeline.start;
       ui.setMaxHours(maxHours);
       ui.setInit(initTime);
       ui.setStatus("Loading frames…", false);
       updateTimeUI();
+      requestFrames();
       maybeAddLayers();
-      worker.postMessage({ type: "loadAll" } satisfies MainToWorker);
       break;
     }
     case "frameLoaded": {
@@ -344,12 +380,16 @@ worker.onmessage = (ev: MessageEvent<WorkerToMain>) => {
     }
     case "progress": {
       ui.setProgress(msg.loaded, msg.total);
+      if (!msg.firstPassDone) break;
       // Map is playable: the point read may now go ahead.
-      if (msg.firstPassDone) sampler.setReady();
-      if (msg.firstPassDone && !started) {
+      sampler.setReady();
+      // A layer without a single frame looks just like clear skies: say so.
+      const failed = LAYERS.filter((l) => enabled.get(l.id) && !frameStore?.loadedCount(l.id));
+      const names = failed.map((l) => l.label.toLowerCase()).join(" and ");
+      ui.setStatus(names ? `Could not load ${names} data` : null, names !== "");
+      if (!started) {
         started = true;
-        ui.setStatus(null, false);
-        if (autoplay) timeline.play();
+        if (autoplay && !timelineTouched) timeline.play();
         else updateTimeUI();
       }
       break;
@@ -397,7 +437,7 @@ function checkForUpdate(): void {
   if (document.visibilityState !== "visible" || initTime === null || updateOffered) return;
   if (Date.now() - lastUpdateCheck < UPDATE_CHECK_INTERVAL_MS) return;
   lastUpdateCheck = Date.now();
-  worker.postMessage({ type: "checkLatest" } satisfies MainToWorker);
+  worker.postMessage({ type: "checkLatest", nowMs: Date.now() } satisfies MainToWorker);
 }
 document.addEventListener("visibilitychange", checkForUpdate);
 setInterval(checkForUpdate, 60_000);

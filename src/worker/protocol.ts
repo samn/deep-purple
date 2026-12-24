@@ -1,15 +1,10 @@
 /** Messages between the main thread and the data worker. */
+import type { OverlayPlacement } from "../render/layer.ts";
 
 export interface OpenRequest {
   type: "open";
-  /**
-   * Map stores to splice, in tie-break preference order. The worker opens them
-   * all, finds each one's latest complete init, and joins them on valid time;
-   * a store that cannot be opened is dropped, and only losing every one is
-   * fatal.
-   */
-  storeUrls: string[];
-  layerIds: string[];
+  /** The page's clock; the latest forecast runs are looked for back from here. */
+  nowMs: number;
   /** Grid downsample factor (1 = full 3 km resolution). */
   downsample: number;
   /** Canvas width in pixels for the reprojection index map. */
@@ -19,10 +14,17 @@ export interface OpenRequest {
    * renderer) instead of keeping them worker-side for paint requests.
    */
   sendFrameBytes: boolean;
+  /** The user asked for reduced data use: load fewer smoke frames. */
+  saveData: boolean;
 }
 
-export interface LoadAllRequest {
-  type: "loadAll";
+/**
+ * Load every frame of these layers. Send it again when the set changes: frames
+ * already loaded are kept, and ones not yet started for a layer left out aren't.
+ */
+export interface LoadRequest {
+  type: "load";
+  layerIds: string[];
 }
 
 /** One overlay to paint: bracketing lead indices and a blend fraction. */
@@ -57,16 +59,17 @@ export interface SampleRequest {
 }
 
 /**
- * Re-open the map stores and report whether they now splice into a newer
+ * Look up the latest runs again and report whether they now splice into a newer
  * forecast than the one loaded. Leaves the loaded forecast alone.
  */
 export interface CheckLatestRequest {
   type: "checkLatest";
+  nowMs: number;
 }
 
 export type MainToWorker =
   | OpenRequest
-  | LoadAllRequest
+  | LoadRequest
   | PaintRequest
   | SampleRequest
   | CheckLatestRequest;
@@ -81,11 +84,8 @@ export interface OpenedMessage {
    * it is not always 48.
    */
   leadHours: number[];
-  /** Overlay canvas dimensions (the index map stays in the worker). */
-  indexWidth: number;
-  indexHeight: number;
-  /** Canvas corner lon/lats: TL, TR, BR, BL. */
-  corners: [number, number][];
+  /** Where the painted canvases go; null when the GPU renderer places its own. */
+  placement: OverlayPlacement | null;
 }
 
 /**
@@ -107,11 +107,12 @@ export interface PaintedMessage {
   frames: { layerId: string; pixels: Uint8ClampedArray<ArrayBuffer> }[];
 }
 
+/** Progress over the layers asked for; hidden ones count for nothing. */
 export interface ProgressMessage {
   type: "progress";
   loaded: number;
   total: number;
-  /** True once the first coarse pass has fully arrived. */
+  /** True once every frame of the first coarse pass has arrived or failed. */
   firstPassDone: boolean;
 }
 

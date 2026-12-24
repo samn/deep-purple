@@ -3,17 +3,15 @@
  "initTimeMs": 1786035600000,
  "initTimeIso": "2026-08-06T17:00:00.000Z",
  "maxHours": 43,
- "stores": [
+ "runs": [
   {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-18-hour-virtual/v0.1.0.icechunk",
+   "reachHours": 18,
    "initTimeIso": "2026-08-06T17:00:00.000Z",
-   "latestInitIndex": 70709,
    "frames": 19
   },
   {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-48-hour-virtual/v0.5.0.icechunk",
+   "reachHours": 48,
    "initTimeIso": "2026-08-06T12:00:00.000Z",
-   "latestInitIndex": 11784,
    "frames": 25
   }
  ],
@@ -33,104 +31,6 @@
   "lat": 39.74
  },
  "entries": [
-  {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-48-hour-virtual/v0.5.0.icechunk/repo",
-   "range": "",
-   "status": 200,
-   "file": "3fa8daa0c36890cac303.bin",
-   "contentType": "application/octet-stream"
-  },
-  {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-18-hour-virtual/v0.1.0.icechunk/repo",
-   "range": "",
-   "status": 200,
-   "file": "1e176f0194f599e5d80a.bin",
-   "contentType": "application/octet-stream"
-  },
-  {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-18-hour-virtual/v0.1.0.icechunk/snapshots/G6JAYTE9GE1C8GNYG690",
-   "range": "",
-   "status": 200,
-   "file": "dd3d2a66081817dc7136.bin",
-   "contentType": "application/octet-stream"
-  },
-  {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-48-hour-virtual/v0.5.0.icechunk/snapshots/4TAKTWCX4HZXSY2GNFJ0",
-   "range": "",
-   "status": 200,
-   "file": "328dd243590a40216c16.bin",
-   "contentType": "application/octet-stream"
-  },
-  {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-18-hour-virtual/v0.1.0.icechunk/manifests/Q0G22X9RJMFH9VS9R990",
-   "range": "",
-   "status": 200,
-   "file": "852d922f10b70f849207.bin",
-   "contentType": "application/octet-stream"
-  },
-  {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-48-hour-virtual/v0.5.0.icechunk/manifests/5Y6Y25BXMV492Q906KFG",
-   "range": "",
-   "status": 200,
-   "file": "ff7c8810362f43b72eb0.bin",
-   "contentType": "application/octet-stream"
-  },
-  {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-48-hour-virtual/v0.5.0.icechunk/manifests/RQPWCS89XENP0N1RY1VG",
-   "range": "",
-   "status": 200,
-   "file": "773f31f2c999e0bec727.bin",
-   "contentType": "application/octet-stream"
-  },
-  {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-18-hour-virtual/v0.1.0.icechunk/chunks/FJ6XFBXYSNBSNJQZ6YNG",
-   "range": "bytes=0-10393",
-   "status": 206,
-   "file": "f2c7fe4c0c4537cb4000.bin",
-   "contentType": "application/octet-stream"
-  },
-  {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-18-hour-virtual/v0.1.0.icechunk/manifests/CASD4S8FNDAHMGKJF01G",
-   "range": "",
-   "status": 200,
-   "file": "a5aa7481d6dca30f465c.bin",
-   "contentType": "application/octet-stream"
-  },
-  {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-48-hour-virtual/v0.5.0.icechunk/chunks/TVTQ74AECXWQRBQTZQ7G",
-   "range": "bytes=0-3057",
-   "status": 206,
-   "file": "13f96b06bcd2663661d3.bin",
-   "contentType": "application/octet-stream"
-  },
-  {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-18-hour-virtual/v0.1.0.icechunk/manifests/W6DSEHSEH55NYC1A8TN0",
-   "range": "",
-   "status": 200,
-   "file": "db0187194a86f237770a.bin",
-   "contentType": "application/octet-stream"
-  },
-  {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-48-hour-virtual/v0.5.0.icechunk/manifests/QTP2W52EV4HCMR01XYA0",
-   "range": "",
-   "status": 200,
-   "file": "4b26dd0e2d37aac206ab.bin",
-   "contentType": "application/octet-stream"
-  },
-  {
-   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t17z.wrfsfcf18.grib2",
-   "range": "bytes=51276473-51276473",
-   "status": 206,
-   "file": "d0fa75a487db096b3950.bin",
-   "contentType": "binary/octet-stream"
-  },
-  {
-   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t12z.wrfsfcf48.grib2",
-   "range": "bytes=53186320-53186320",
-   "status": 206,
-   "file": "2ea6b024a4037b898873.bin",
-   "contentType": "binary/octet-stream"
-  },
   {
    "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t17z.wrfsfcf00.grib2",
    "range": "bytes=42440745-43260425",
@@ -195,20 +95,6 @@
    "contentType": "binary/octet-stream"
   },
   {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-18-hour-virtual/v0.1.0.icechunk/manifests/B01PP5FSHX5EFPT5KRFG",
-   "range": "",
-   "status": 200,
-   "file": "b149bc95f1cdf9605df1.bin",
-   "contentType": "application/octet-stream"
-  },
-  {
-   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t17z.wrfsfcf00.grib2",
-   "range": "bytes=50884978-50885165",
-   "status": 206,
-   "file": "72b726d6d6453688d121.bin",
-   "contentType": "binary/octet-stream"
-  },
-  {
    "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t17z.wrfsfcf06.grib2",
    "range": "bytes=62783411-62844157",
    "status": 206,
@@ -228,13 +114,6 @@
    "status": 206,
    "file": "50816b5c29f6ac185539.bin",
    "contentType": "binary/octet-stream"
-  },
-  {
-   "url": "https://dynamical-noaa-hrrr.s3.amazonaws.com/noaa-hrrr-forecast-48-hour-virtual/v0.5.0.icechunk/manifests/JHWNH268MJAA0R0EYKS0",
-   "range": "",
-   "status": 200,
-   "file": "7c8b4e3479d4364eccaa.bin",
-   "contentType": "application/octet-stream"
   },
   {
    "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t12z.wrfsfcf29.grib2",
@@ -347,6 +226,83 @@
    "status": 206,
    "file": "1da701aab52a58b74ad3.bin",
    "contentType": "application/octet-stream"
+  },
+  {
+   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t17z.wrfsfcf18.grib2.idx",
+   "range": "",
+   "status": 200,
+   "file": "6353ee104ba1e2f814f7.bin",
+   "contentType": "binary/octet-stream"
+  },
+  {
+   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t12z.wrfsfcf48.grib2.idx",
+   "range": "",
+   "status": 200,
+   "file": "cd23d2ea350fca30e7fe.bin",
+   "contentType": "binary/octet-stream"
+  },
+  {
+   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t17z.wrfsfcf00.grib2.idx",
+   "range": "",
+   "status": 200,
+   "file": "ad1ac2c6644b8437ee79.bin",
+   "contentType": "binary/octet-stream"
+  },
+  {
+   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t17z.wrfsfcf06.grib2.idx",
+   "range": "",
+   "status": 200,
+   "file": "e68a0303bca7226d992f.bin",
+   "contentType": "binary/octet-stream"
+  },
+  {
+   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t17z.wrfsfcf12.grib2.idx",
+   "range": "",
+   "status": 200,
+   "file": "e77fe97935576dac18be.bin",
+   "contentType": "binary/octet-stream"
+  },
+  {
+   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t12z.wrfsfcf29.grib2.idx",
+   "range": "",
+   "status": 200,
+   "file": "478f9e85c8ea6ef43281.bin",
+   "contentType": "binary/octet-stream"
+  },
+  {
+   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t12z.wrfsfcf35.grib2.idx",
+   "range": "",
+   "status": 200,
+   "file": "93956183ab5c661e678c.bin",
+   "contentType": "binary/octet-stream"
+  },
+  {
+   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t12z.wrfsfcf41.grib2.idx",
+   "range": "",
+   "status": 200,
+   "file": "e956e355443ff83de5d8.bin",
+   "contentType": "binary/octet-stream"
+  },
+  {
+   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t12z.wrfsfcf47.grib2.idx",
+   "range": "",
+   "status": 200,
+   "file": "81e69a03d1f6e276e9d4.bin",
+   "contentType": "binary/octet-stream"
+  },
+  {
+   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t12z.wrfsfcf05.grib2.idx",
+   "range": "",
+   "status": 200,
+   "file": "f10f31bb8a2e09570324.bin",
+   "contentType": "binary/octet-stream"
+  },
+  {
+   "url": "https://noaa-hrrr-bdp-pds.s3.us-east-1.amazonaws.com/hrrr.20260806/conus/hrrr.t12z.wrfsfcf05.grib2",
+   "range": "bytes=59229781-59279796",
+   "status": 206,
+   "file": "1923e15d5d8c8064ed32.bin",
+   "contentType": "binary/octet-stream"
   }
  ]
 }
