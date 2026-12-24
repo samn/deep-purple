@@ -42,7 +42,11 @@ export function packBits(src: Uint8Array): Uint8Array<ArrayBuffer> {
     // literal as out of it, but breaking out would cost a control byte.
     const start = i;
     let len = 0;
-    while (i < n && len < MAX_LITERAL && !(i + 2 < n && src[i + 1] === src[i] && src[i + 2] === src[i])) {
+    while (
+      i < n &&
+      len < MAX_LITERAL &&
+      !(i + 2 < n && src[i + 1] === src[i] && src[i + 2] === src[i])
+    ) {
       i++;
       len++;
     }
@@ -62,7 +66,8 @@ export function unpackBits(src: Uint8Array, dst: Uint8Array): void {
     const c = src[i++]!;
     if (c < MAX_LITERAL) {
       const len = c + 1;
-      if (i + len > n || o + len > dst.length) throw new RangeError("PackBits literal overruns its buffer");
+      if (i + len > n || o + len > dst.length)
+        throw new RangeError("PackBits literal overruns its buffer");
       dst.set(src.subarray(i, i + len), o);
       i += len;
       o += len;

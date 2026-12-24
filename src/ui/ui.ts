@@ -239,12 +239,7 @@ export class AppUI {
     for (const { config } of this.layers) {
       const target = this.ranges.get(config.id);
       if (target) {
-        target.textContent = formatRange(
-          config.range[0],
-          config.range[1],
-          config.quantity,
-          system,
-        );
+        target.textContent = formatRange(config.range[0], config.range[1], config.quantity, system);
       }
     }
     this.renderReadout();

@@ -31,11 +31,17 @@ const datasets = await Promise.all(
     ]),
   ),
 );
-console.log(`\nopened in ${(performance.now() - t0).toFixed(0)}ms; ${requests} requests, ${(bytes / 1024 / 1024).toFixed(2)}MB`);
+console.log(
+  `\nopened in ${(performance.now() - t0).toFixed(0)}ms; ${requests} requests, ${(bytes / 1024 / 1024).toFixed(2)}MB`,
+);
 datasets.forEach((d, i) => {
   console.log(`\n${MAP_STORE_URLS[i]}`);
-  console.log(`  inits: ${d.initTimes.length}, latest complete: #${d.latestInitIndex} = ${d.initTimes[d.latestInitIndex]!.toISOString()}`);
-  console.log(`  leads: ${d.leadTimeHours.length} (${d.leadTimeHours[0]}..${d.leadTimeHours.at(-1)}h)`);
+  console.log(
+    `  inits: ${d.initTimes.length}, latest complete: #${d.latestInitIndex} = ${d.initTimes[d.latestInitIndex]!.toISOString()}`,
+  );
+  console.log(
+    `  leads: ${d.leadTimeHours.length} (${d.leadTimeHours[0]}..${d.leadTimeHours.at(-1)}h)`,
+  );
 });
 
 const timeline = spliceRuns(
@@ -50,23 +56,34 @@ const perStore = timeline.sources.reduce<Record<number, number>>((acc, s) => {
 }, {});
 console.log(
   `\nspliced: ${timeline.leadHours.length} hours from ${new Date(timeline.initTimeMs).toISOString()} ` +
-  `(+0..+${timeline.leadHours.at(-1)}h); frames per store: ${JSON.stringify(perStore)}`,
+    `(+0..+${timeline.leadHours.at(-1)}h); frames per store: ${JSON.stringify(perStore)}`,
 );
 
 const ds = datasets[0]!;
 for (const layer of [PRECIP_LAYER, SMOKE_LAYER]) {
   const t1 = performance.now();
-  const { values, ny, nx } = await loadField(ds, { name: layer.arrayName, scale: layer.scale }, ds.latestInitIndex, 6);
-  let min = Infinity, max = -Infinity, nan = 0, sum = 0;
+  const { values, ny, nx } = await loadField(
+    ds,
+    { name: layer.arrayName, scale: layer.scale },
+    ds.latestInitIndex,
+    6,
+  );
+  let min = Infinity,
+    max = -Infinity,
+    nan = 0,
+    sum = 0;
   for (const v of values) {
-    if (Number.isNaN(v)) { nan++; continue; }
+    if (Number.isNaN(v)) {
+      nan++;
+      continue;
+    }
     if (v < min) min = v;
     if (v > max) max = v;
     sum += v;
   }
   console.log(
     `${layer.id}: ${ny}x${nx} in ${(performance.now() - t1).toFixed(0)}ms; ` +
-    `min=${min.toExponential(2)} max=${max.toExponential(2)} mean=${(sum / values.length).toExponential(2)} nan=${nan} ${unitLabel(layer.quantity, "metric")}`,
+      `min=${min.toExponential(2)} max=${max.toExponential(2)} mean=${(sum / values.length).toExponential(2)} nan=${nan} ${unitLabel(layer.quantity, "metric")}`,
   );
 }
 console.log(`\ntotal: ${requests} requests, ${(bytes / 1024 / 1024).toFixed(2)}MB`);

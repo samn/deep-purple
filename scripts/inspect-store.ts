@@ -18,7 +18,15 @@ for (const url of urls) {
   const children = store.listChildren("/");
   console.log("root children:", children);
 
-  for (const path of ["/", "/precipitation_rate_surface", "/mass_density_8m", "/init_time", "/lead_time", "/x", "/y"]) {
+  for (const path of [
+    "/",
+    "/precipitation_rate_surface",
+    "/mass_density_8m",
+    "/init_time",
+    "/lead_time",
+    "/x",
+    "/y",
+  ]) {
     try {
       const meta = store.getMetadata(path);
       console.log(`\n=== ${path}`);

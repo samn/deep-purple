@@ -64,7 +64,12 @@ export interface CheckLatestRequest {
   type: "checkLatest";
 }
 
-export type MainToWorker = OpenRequest | LoadAllRequest | PaintRequest | SampleRequest | CheckLatestRequest;
+export type MainToWorker =
+  | OpenRequest
+  | LoadAllRequest
+  | PaintRequest
+  | SampleRequest
+  | CheckLatestRequest;
 
 export interface OpenedMessage {
   type: "opened";

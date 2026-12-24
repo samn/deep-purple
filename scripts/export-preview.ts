@@ -10,7 +10,13 @@ import { deflateSync } from "node:zlib";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LAYERS, MAP_STORE_URLS } from "../src/config.ts";
-import { makeLut, makeQuantizer, quantizeField, PRECIP_COLORMAP, SMOKE_COLORMAP } from "../src/lib/colormap.ts";
+import {
+  makeLut,
+  makeQuantizer,
+  quantizeField,
+  PRECIP_COLORMAP,
+  SMOKE_COLORMAP,
+} from "../src/lib/colormap.ts";
 import { HRRR_GRID } from "../src/lib/lcc.ts";
 import { buildIndexMap, lonLatToMercator } from "../src/lib/reproject.ts";
 import { spliceRuns } from "../src/lib/splice.ts";
@@ -38,7 +44,9 @@ const byKey = new Map(manifest.entries.map((e) => [`${e.url}|${e.range}`, e]));
 
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  const headers = new Headers(
+    init?.headers ?? (input instanceof Request ? input.headers : undefined),
+  );
   const key = `${url}|${headers.get("range") ?? ""}`;
   const entry = byKey.get(key);
   if (!entry || !entry.file) return new Response(null, { status: 404 });
@@ -58,7 +66,8 @@ const CRC_TABLE = new Uint32Array(256).map((_, n) => {
 
 function crc32(...parts: Uint8Array[]): number {
   let c = 0xffffffff;
-  for (const p of parts) for (let i = 0; i < p.length; i++) c = CRC_TABLE[(c ^ p[i]!) & 0xff]! ^ (c >>> 8);
+  for (const p of parts)
+    for (let i = 0; i < p.length; i++) c = CRC_TABLE[(c ^ p[i]!) & 0xff]! ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
 
@@ -73,7 +82,12 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-function encodeIndexedPng(indices: Uint8Array, w: number, h: number, lut: Uint8ClampedArray): Buffer {
+function encodeIndexedPng(
+  indices: Uint8Array,
+  w: number,
+  h: number,
+  lut: Uint8ClampedArray,
+): Buffer {
   const ihdr = new Uint8Array(13);
   const dv = new DataView(ihdr.buffer);
   dv.setUint32(0, w);
@@ -150,8 +164,12 @@ for (const layer of LAYERS) {
 
 // ---- basemap SVG from the test style's Natural Earth states ----
 
-const style = JSON.parse(readFileSync(join(import.meta.dirname, "..", "tests", "fixtures", "basemap-style.json"), "utf8"));
-const geojson = style.sources.states.data as { features: { geometry: { type: string; coordinates: unknown } }[] };
+const style = JSON.parse(
+  readFileSync(join(import.meta.dirname, "..", "tests", "fixtures", "basemap-style.json"), "utf8"),
+);
+const geojson = style.sources.states.data as {
+  features: { geometry: { type: string; coordinates: unknown } }[];
+};
 const [tl, , br] = map.corners as [number, number][];
 const [mx0, my0] = lonLatToMercator(tl![0]!, tl![1]!);
 const [mx1, my1] = lonLatToMercator(br![0]!, br![1]!);
@@ -184,7 +202,10 @@ for (const f of geojson.features) {
 
 const gradient = (cm: typeof SMOKE_COLORMAP) =>
   `linear-gradient(90deg, ${cm.stops
-    .map((s, i) => `rgba(${s.color[0]},${s.color[1]},${s.color[2]},${(s.color[3] / 255).toFixed(2)}) ${((i / (cm.stops.length - 1)) * 100).toFixed(0)}%`)
+    .map(
+      (s, i) =>
+        `rgba(${s.color[0]},${s.color[1]},${s.color[2]},${(s.color[3] / 255).toFixed(2)}) ${((i / (cm.stops.length - 1)) * 100).toFixed(0)}%`,
+    )
     .join(", ")})`;
 
 const maxHours = timeline.leadHours.at(-1)!;

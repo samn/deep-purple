@@ -53,7 +53,9 @@ describe("GribberishCodec", () => {
   it("rejects unexpected point counts and unsupported dtypes", () => {
     const codec = GribberishCodec.fromConfig({}, { dataType: "float64", shape: [1, 1, 10, 10] });
     expect(() => codec.decode(FIXTURE)).toThrow(/points/);
-    expect(() => GribberishCodec.fromConfig({}, { dataType: "int32", shape: [1] })).toThrow(/data type/);
+    expect(() => GribberishCodec.fromConfig({}, { dataType: "int32", shape: [1] })).toThrow(
+      /data type/,
+    );
   });
 
   it("is read-only", () => {

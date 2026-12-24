@@ -82,9 +82,9 @@ describe("decodeGrib2Message vs gribberish oracle", () => {
 
   it("rejects non-GRIB input", () => {
     expect(() => decodeGrib2Message(new Uint8Array([1, 2, 3, 4, 5]))).toThrow(GribDecodeError);
-    expect(() => decodeGrib2Message(new TextEncoder().encode("GRIBxxxx but not really longer"))).toThrow(
-      GribDecodeError,
-    );
+    expect(() =>
+      decodeGrib2Message(new TextEncoder().encode("GRIBxxxx but not really longer")),
+    ).toThrow(GribDecodeError);
   });
 
   it("rejects unsupported data representation templates", () => {
@@ -93,7 +93,8 @@ describe("decodeGrib2Message vs gribberish oracle", () => {
     const copy = bytes.slice();
     let pos = 16;
     for (;;) {
-      const len = (copy[pos]! << 24) | (copy[pos + 1]! << 16) | (copy[pos + 2]! << 8) | copy[pos + 3]!;
+      const len =
+        (copy[pos]! << 24) | (copy[pos + 1]! << 16) | (copy[pos + 2]! << 8) | copy[pos + 3]!;
       const num = copy[pos + 4]!;
       if (num === 5) {
         copy[pos + 9] = 0;

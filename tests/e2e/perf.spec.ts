@@ -96,12 +96,14 @@ for (const mode of [
     const interact = (async () => {
       for (let i = 0; i < 3; i++) {
         await page.waitForTimeout(1200);
-        await page.evaluate((dx) => {
-          (window as unknown as { __map: { panBy(o: [number, number], opts: object): void } }).__map.panBy(
-            [dx, 0],
-            { duration: 600 },
-          );
-        }, i % 2 === 0 ? 250 : -250);
+        await page.evaluate(
+          (dx) => {
+            (
+              window as unknown as { __map: { panBy(o: [number, number], opts: object): void } }
+            ).__map.panBy([dx, 0], { duration: 600 });
+          },
+          i % 2 === 0 ? 250 : -250,
+        );
       }
     })();
     const metrics = await page.evaluate(collectPerf, 6_000);

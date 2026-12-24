@@ -54,7 +54,10 @@ function formatBound(value: number): string {
   if (value === 0) return "0";
   const abs = Math.abs(value);
   const decimals = abs >= 100 ? 0 : abs >= 10 ? 0 : abs >= 1 ? 1 : abs >= 0.1 ? 2 : 3;
-  return value.toFixed(decimals).replace(/\.0+$/, "").replace(/(\.\d*?)0+$/, "$1");
+  return value
+    .toFixed(decimals)
+    .replace(/\.0+$/, "")
+    .replace(/(\.\d*?)0+$/, "$1");
 }
 
 /** Legend range, e.g. `2–500 µg/m³` or `0.004–3.9 in/hr`. */

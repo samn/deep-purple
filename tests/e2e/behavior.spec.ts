@@ -97,7 +97,8 @@ test.describe("failure handling", () => {
   test("shows an error when the store is unreachable", async ({ context, page }) => {
     await context.route(
       (u) => u.hostname !== "localhost" && u.hostname !== "127.0.0.1",
-      (route) => route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" }),
+      (route) =>
+        route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" }),
     );
     await page.goto("/?autoplay=0");
     await expect(page.locator(".status-error")).toBeVisible({ timeout: 20_000 });
@@ -111,11 +112,15 @@ test.describe("geolocation", () => {
     permissions: ["geolocation"],
   });
 
-  test("centers the map on the user's location inside the HRRR domain", async ({ context, page }) => {
+  test("centers the map on the user's location inside the HRRR domain", async ({
+    context,
+    page,
+  }) => {
     await routeFixtures(context);
     await gotoApp(page);
     await page.waitForFunction(() => {
-      const map = (window as unknown as { __map?: { getCenter(): { lng: number; lat: number } } }).__map;
+      const map = (window as unknown as { __map?: { getCenter(): { lng: number; lat: number } } })
+        .__map;
       if (!map) return false;
       const c = map.getCenter();
       return Math.abs(c.lng - -104.99) < 0.5 && Math.abs(c.lat - 39.74) < 0.5;
@@ -130,13 +135,17 @@ test.describe("long-open tab", () => {
     await waitForLoaded(page);
   });
 
-  test("looks for a newer run when it comes back after a while, and moves the now tick", async ({ page }) => {
+  test("looks for a newer run when it comes back after a while, and moves the now tick", async ({
+    page,
+  }) => {
     const tick = page.locator(".now-tick");
     const before = await tick.evaluate((el) => (el as HTMLElement).style.left);
     const reopened = page.waitForRequest((r) => r.url().endsWith(".icechunk/repo"));
 
     // 20 minutes on, the tab returns to the foreground.
-    await page.clock.setFixedTime(new Date(fixtureManifest.initTimeMs + 2 * 3_600_000 + 20 * 60_000));
+    await page.clock.setFixedTime(
+      new Date(fixtureManifest.initTimeMs + 2 * 3_600_000 + 20 * 60_000),
+    );
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 
     await reopened;
@@ -165,7 +174,10 @@ test.describe("long-open tab", () => {
     await expect(notice).toBeVisible();
     await expect(notice).toHaveAttribute("role", "status");
     await expect(notice).toContainText("Newer forecast available");
-    await Promise.all([page.waitForEvent("load"), notice.getByRole("button", { name: "Update" }).click()]);
+    await Promise.all([
+      page.waitForEvent("load"),
+      notice.getByRole("button", { name: "Update" }).click(),
+    ]);
   });
 });
 
@@ -176,7 +188,9 @@ test.describe("accessibility", () => {
     await waitForLoaded(page);
   });
 
-  test("the scrubber announces the forecast time, and both labels agree on it", async ({ page }) => {
+  test("the scrubber announces the forecast time, and both labels agree on it", async ({
+    page,
+  }) => {
     const slider = page.locator(".scrubber");
     // Past the half hour: the clock must round like "+Nh" does, not truncate.
     await slider.fill("5.6");
@@ -197,7 +211,9 @@ test.describe("accessibility", () => {
 
   test("says why locate did nothing when permission is off", async ({ page }) => {
     await page.locator(".locate-btn").click();
-    await expect(page.locator(".status.status-visible")).toHaveText("Location permission is off for this site.");
+    await expect(page.locator(".status.status-visible")).toHaveText(
+      "Location permission is off for this site.",
+    );
     // It passes, rather than sitting over the map.
     await expect(page.locator(".status.status-visible")).toHaveCount(0, { timeout: 8000 });
   });

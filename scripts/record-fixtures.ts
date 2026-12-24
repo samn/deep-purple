@@ -25,7 +25,13 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { LAYERS, LOAD_PASSES, MAP_STORE_URLS, POINT_STORE_URL, POINT_VARIABLES } from "../src/config.ts";
+import {
+  LAYERS,
+  LOAD_PASSES,
+  MAP_STORE_URLS,
+  POINT_STORE_URL,
+  POINT_VARIABLES,
+} from "../src/config.ts";
 import { HRRR_GRID, makeGridTransform } from "../src/lib/lcc.ts";
 import { spliceRuns } from "../src/lib/splice.ts";
 import { loadField, loadPointSeries, openHrrrDataset, openPointDataset } from "../src/lib/store.ts";
@@ -70,7 +76,9 @@ const origFetch = globalThis.fetch;
 
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  const headers = new Headers(
+    init?.headers ?? (input instanceof Request ? input.headers : undefined),
+  );
   const range = headers.get("range") ?? "";
   const key = `${url}|${range}`;
   requested.add(key);
@@ -102,7 +110,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       contentType: res.headers.get("content-type") ?? "application/octet-stream",
     });
     added++;
-    console.log(`+ ${res.status} ${(body.length / 1024).toFixed(1)}kB ${url.slice(0, 110)} ${range}`);
+    console.log(
+      `+ ${res.status} ${(body.length / 1024).toFixed(1)}kB ${url.slice(0, 110)} ${range}`,
+    );
   }
   return res;
 }) as typeof fetch;
@@ -127,7 +137,7 @@ datasets.forEach((d, i) => {
   const frames = timeline.sources.filter((s) => s.runIndex === i).length;
   console.log(
     `store ${MAP_STORE_URLS[i]}\n  init ${d.initTimes[d.latestInitIndex]!.toISOString()} ` +
-    `(index ${d.latestInitIndex}), serving ${frames} of the spliced timeline's hours`,
+      `(index ${d.latestInitIndex}), serving ${frames} of the spliced timeline's hours`,
   );
 });
 console.log(`\nrecording init ${initTime.toISOString()}, +0..+${maxHours}h`);
