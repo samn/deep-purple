@@ -1,13 +1,21 @@
 {
   "name": "hrrr-map",
   "version": "0.1.0",
+  "private": true,
   "description": "HRRR 48-hour smoke + rain forecast viewer (static SPA)",
+  "repository": {
+    "type": "git",
+    "url": "http://local_proxy@127.0.0.1:41729/git/samn/hrrrr-map"
+  },
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint .",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
@@ -15,28 +23,20 @@
     "record-fixtures": "node --experimental-strip-types scripts/record-fixtures.ts",
     "fetch-grib-fixtures": "node --experimental-strip-types scripts/fetch-grib-fixtures.ts"
   },
-  "repository": {
-    "type": "git",
-    "url": "http://local_proxy@127.0.0.1:41729/git/samn/hrrrr-map"
-  },
   "dependencies": {
     "icechunk-js": "0.7.1",
     "maplibre-gl": "6.23.1",
     "zarrita": "0.7.7"
   },
   "devDependencies": {
-    "@eslint/js": "10.0.1",
     "@mattnucc/gribberish": "1.13.1",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
-    "eslint": "10.17.0",
-    "globals": "17.15.1",
-    "typescript": "6.0.3",
-    "typescript-eslint": "8.77.0",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "typescript": "7.1.2",
     "vite": "8.4.6",
     "vitest": "5.1.2",
     "wrangler": "4.177.0"
-  },
-  "private": true,
-  "type": "module"
+  }
 }

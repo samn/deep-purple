@@ -14,10 +14,10 @@ centered on your location. All data is read directly in the browser from
    open two icechunk repositories straight from S3: the
    [18 hour](https://dynamical.org/catalog/noaa-hrrr-forecast-18-hour-virtual/)
    and [48 hour](https://dynamical.org/catalog/noaa-hrrr-forecast-48-hour-virtual/)
-   HRRR forecasts. Chunks are *virtual*: byte ranges into NOAA's original
+   HRRR forecasts. Chunks are _virtual_: byte ranges into NOAA's original
    GRIB2 files on `noaa-hrrr-bdp-pds` (all buckets are public + CORS-enabled).
-   Both are *map-optimized* — one whole grid per (init, lead), which is what
-   painting a frame wants; the point readout reads a *time-optimized* store
+   Both are _map-optimized_ — one whole grid per (init, lead), which is what
+   painting a frame wants; the point readout reads a _time-optimized_ store
    instead (see Data & attribution).
 2. The two runs are **spliced on valid time** (`src/lib/splice.ts`). HRRR runs
    the 18-hour forecast every hour and the 48-hour one only at 00/06/12/18 UTC,
@@ -26,10 +26,10 @@ centered on your location. All data is read directly in the browser from
    nose up to five hours stale. Every forecast hour is served by whichever run
    has the newest init that still reaches it, and hour 0 of the timeline is the
    newest init in play. One consequence is that the timeline is not always 48
-   hours long: with the six-hourly run five hours behind, +48 h of *that* run is
+   hours long: with the six-hourly run five hours behind, +48 h of _that_ run is
    +43 h of the timeline, and that is where the scrubber ends. Losing a store
    is survivable — the map falls back to whatever the other one covers. The
-   map opens (and playback loops back) to *now* on that timeline, not hour 0:
+   map opens (and playback loops back) to _now_ on that timeline, not hour 0:
    a run is an hour or two old by the time it is published.
 3. A **pure-TypeScript GRIB2 decoder** (`src/lib/grib/decoder.ts`, registered
    as the store's `gribberish` zarr codec) decodes complex-packed messages
@@ -60,6 +60,7 @@ npm run dev            # live app against the real store
 npm run test           # unit tests (decoder vs gribberish oracle, projection, colormaps, ...)
 npm run test:e2e       # Playwright: behavior + visual snapshots, offline via recorded fixtures
 npm run lint && npm run typecheck
+npm run format         # oxfmt; CI fails on unformatted files
 ```
 
 Useful dev scripts:

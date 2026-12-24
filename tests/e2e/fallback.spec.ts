@@ -22,7 +22,7 @@ test("selects the canvas renderer when webgl2 is unavailable", async ({ context,
   // only the selection logic and the error message are assertable here.
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // oxlint-disable-next-line typescript/no-explicit-any
     (HTMLCanvasElement.prototype as any).getContext = function (
       type: string,
       ...args: unknown[]
