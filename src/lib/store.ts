@@ -48,12 +48,11 @@ function openStore(storeUrl: string): Promise<IcechunkStore> {
   return IcechunkStore.open(storage, { branch: "main" });
 }
 
-async function readNumericArray(
-  store: IcechunkStore,
-  path: `/${string}`,
-): Promise<number[]> {
+async function readNumericArray(store: IcechunkStore, path: `/${string}`): Promise<number[]> {
   const arr = await zarr.open(store.resolve(path), { kind: "array" });
-  const result = await zarr.get(arr as zarr.Array<zarr.NumberDataType | zarr.BigintDataType, IcechunkStore>);
+  const result = await zarr.get(
+    arr as zarr.Array<zarr.NumberDataType | zarr.BigintDataType, IcechunkStore>,
+  );
   const data = result.data as ArrayLike<number | bigint>;
   const out = new Array<number>(data.length);
   for (let i = 0; i < data.length; i++) out[i] = Number(data[i]);
@@ -212,9 +211,13 @@ export async function loadField(
 ): Promise<{ values: Float32Array; ny: number; nx: number }> {
   const arr = dataset.arrays.get(variable.name);
   if (!arr) throw new Error(`Array not opened: ${variable.name}`);
-  const result = await zarr.get(arr as zarr.Array<zarr.NumberDataType, IcechunkStore>, [initIndex, leadIndex, null, null], {
-    opts: { signal } as never,
-  });
+  const result = await zarr.get(
+    arr as zarr.Array<zarr.NumberDataType, IcechunkStore>,
+    [initIndex, leadIndex, null, null],
+    {
+      opts: { signal } as never,
+    },
+  );
   const src = result.data as Float64Array | Float32Array;
   const [ny, nx] = result.shape as [number, number];
   const values = new Float32Array(src.length);

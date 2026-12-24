@@ -9,14 +9,42 @@
  * spliced timeline; which store, init and lead actually serve it is this
  * module's business and nothing outside it needs to know.
  */
-import { FRAME_LOAD_RETRY, LAYERS, LOAD_PASSES, POINT_STORE_URL, POINT_VARIABLES, TEMPERATURE_VARIABLE, DEWPOINT_VARIABLE, type LayerConfig } from "../config.ts";
-import { makeLut, makeQuantizer, quantizeField, PRECIP_COLORMAP, SMOKE_COLORMAP, type Quantizer } from "../lib/colormap.ts";
+import {
+  FRAME_LOAD_RETRY,
+  LAYERS,
+  LOAD_PASSES,
+  POINT_STORE_URL,
+  POINT_VARIABLES,
+  TEMPERATURE_VARIABLE,
+  DEWPOINT_VARIABLE,
+  type LayerConfig,
+} from "../config.ts";
+import {
+  makeLut,
+  makeQuantizer,
+  quantizeField,
+  PRECIP_COLORMAP,
+  SMOKE_COLORMAP,
+  type Quantizer,
+} from "../lib/colormap.ts";
 import { HRRR_GRID } from "../lib/lcc.ts";
 import { packBits, unpackBits } from "../lib/packbits.ts";
 import { buildIndexMap, paintFrame, type IndexMap } from "../lib/reproject.ts";
 import { isTransientLoadError, withRetry } from "../lib/retry.ts";
-import { isNewerTimeline, spliceRuns, type FrameSource, type SplicedTimeline } from "../lib/splice.ts";
-import { loadField, loadPointSeries, openHrrrDataset, openPointDataset, type HrrrDataset, type PointDataset } from "../lib/store.ts";
+import {
+  isNewerTimeline,
+  spliceRuns,
+  type FrameSource,
+  type SplicedTimeline,
+} from "../lib/splice.ts";
+import {
+  loadField,
+  loadPointSeries,
+  openHrrrDataset,
+  openPointDataset,
+  type HrrrDataset,
+  type PointDataset,
+} from "../lib/store.ts";
 import * as zarr from "zarrita";
 import type { MainToWorker, PaintRequest, SampleRequest, WorkerToMain } from "./protocol.ts";
 import { progressiveLeadOrder } from "./schedule.ts";
@@ -80,7 +108,11 @@ let frameSources: FrameSource[] = [];
 /** Hour 0 of the spliced timeline, epoch ms. */
 let baseInitMs = 0;
 /** What was opened, so `checkLatest` can open it again and compare. */
-let opened: { storeUrls: string[]; specs: { name: string; scale: number }[]; timeline: SplicedTimeline } | null = null;
+let opened: {
+  storeUrls: string[];
+  specs: { name: string; scale: number }[];
+  timeline: SplicedTimeline;
+} | null = null;
 let layers: LayerState[] = [];
 let indexMap: IndexMap | null = null;
 let downsample = 1;
@@ -114,7 +146,12 @@ async function openMapStores(
   return datasets;
 }
 
-async function handleOpen(storeUrls: string[], layerIds: string[], factor: number, canvasWidth: number) {
+async function handleOpen(
+  storeUrls: string[],
+  layerIds: string[],
+  factor: number,
+  canvasWidth: number,
+) {
   layers = layerIds.map((id) => {
     const config = LAYERS.find((l) => l.id === id);
     if (!config) throw new Error(`Unknown layer ${id}`);

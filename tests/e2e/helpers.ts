@@ -32,7 +32,9 @@ export const fixtureManifest: FixtureManifest = JSON.parse(
   readFileSync(join(FIXTURE_DIR, "manifest.json"), "utf8"),
 );
 
-const basemapStyle = readFileSync(join(import.meta.dirname, "..", "fixtures", "basemap-style.json"));
+const basemapStyle = readFileSync(
+  join(import.meta.dirname, "..", "fixtures", "basemap-style.json"),
+);
 
 /**
  * Serve all recorded store/data traffic and a local basemap style; any other
@@ -60,7 +62,11 @@ export async function routeFixtures(context: BrowserContext): Promise<void> {
       const key = `${url}|${headers["range"] ?? ""}`;
       const entry = byKey.get(key);
       if (!entry || !entry.file) {
-        await route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" });
+        await route.fulfill({
+          status: 404,
+          headers: { "access-control-allow-origin": "*" },
+          body: "",
+        });
         return;
       }
       await route.fulfill({

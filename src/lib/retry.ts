@@ -43,7 +43,10 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * Run `fn` with a per-attempt abort signal that fires on timeout, retrying
  * failures with exponential backoff. Rethrows the last error.
  */
-export async function withRetry<T>(fn: (signal: AbortSignal) => Promise<T>, opts: RetryOptions): Promise<T> {
+export async function withRetry<T>(
+  fn: (signal: AbortSignal) => Promise<T>,
+  opts: RetryOptions,
+): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt < opts.attempts; attempt++) {
     if (attempt > 0) await sleep(opts.backoffMs * 2 ** (attempt - 1));

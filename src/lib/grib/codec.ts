@@ -71,7 +71,10 @@ export class GribberishCodec {
     const flip = !!this.config.north_up && southFirst;
 
     const src = decoded.values;
-    const out = this.meta.dataType === "float64" ? new Float64Array(src.length) : new Float32Array(src.length);
+    const out =
+      this.meta.dataType === "float64"
+        ? new Float64Array(src.length)
+        : new Float32Array(src.length);
     if (flip) {
       for (let row = 0; row < ny; row++) {
         const srcOff = (ny - 1 - row) * nx;

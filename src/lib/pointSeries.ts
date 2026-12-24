@@ -62,7 +62,12 @@ export class PointSeries {
     const da = dews[below];
     const db = dews[above];
     if (ta === undefined || tb === undefined || da === undefined || db === undefined) return null;
-    if (!Number.isFinite(ta) || !Number.isFinite(tb) || !Number.isFinite(da) || !Number.isFinite(db)) {
+    if (
+      !Number.isFinite(ta) ||
+      !Number.isFinite(tb) ||
+      !Number.isFinite(da) ||
+      !Number.isFinite(db)
+    ) {
       return null;
     }
 

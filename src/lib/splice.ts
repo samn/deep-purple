@@ -99,6 +99,7 @@ export function spliceRuns(runs: ForecastRun[]): SplicedTimeline {
  * say because a store has since gone unreachable — does not count.
  */
 export function isNewerTimeline(current: SplicedTimeline, fresh: SplicedTimeline): boolean {
-  const end = (t: SplicedTimeline) => t.initTimeMs + (t.leadHours[t.leadHours.length - 1] ?? 0) * HOUR_MS;
+  const end = (t: SplicedTimeline) =>
+    t.initTimeMs + (t.leadHours[t.leadHours.length - 1] ?? 0) * HOUR_MS;
   return fresh.initTimeMs > current.initTimeMs || end(fresh) > end(current);
 }

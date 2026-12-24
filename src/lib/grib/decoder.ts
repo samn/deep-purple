@@ -88,7 +88,13 @@ function f32(b: Uint8Array, o: number): number {
 }
 
 function splitSections(bytes: Uint8Array): Sections {
-  if (bytes.length < 16 || bytes[0] !== 0x47 || bytes[1] !== 0x52 || bytes[2] !== 0x49 || bytes[3] !== 0x42) {
+  if (
+    bytes.length < 16 ||
+    bytes[0] !== 0x47 ||
+    bytes[1] !== 0x52 ||
+    bytes[2] !== 0x49 ||
+    bytes[3] !== 0x42
+  ) {
     throw new GribDecodeError("Not a GRIB2 message (missing GRIB magic)");
   }
   const edition = bytes[7]!;
@@ -98,13 +104,19 @@ function splitSections(bytes: Uint8Array): Sections {
   let pos = 16;
   const secs: Partial<Record<number, Uint8Array>> = {};
   while (pos < bytes.length) {
-    if (bytes[pos] === 0x37 && bytes[pos + 1] === 0x37 && bytes[pos + 2] === 0x37 && bytes[pos + 3] === 0x37) {
+    if (
+      bytes[pos] === 0x37 &&
+      bytes[pos + 1] === 0x37 &&
+      bytes[pos + 2] === 0x37 &&
+      bytes[pos + 3] === 0x37
+    ) {
       break; // section 8 "7777"
     }
     if (pos + 5 > bytes.length) throw new GribDecodeError("Truncated GRIB message");
     const len = u32(bytes, pos);
     const num = bytes[pos + 4]!;
-    if (len < 5 || pos + len > bytes.length) throw new GribDecodeError(`Bad section ${num} length ${len}`);
+    if (len < 5 || pos + len > bytes.length)
+      throw new GribDecodeError(`Bad section ${num} length ${len}`);
     secs[num] = bytes.subarray(pos, pos + len);
     pos += len;
   }
@@ -392,7 +404,9 @@ export function decodeGrib2Message(bytes: Uint8Array): DecodedGrib {
   if (bitmapIndicator === 0) {
     const bitmap = secs.s6!.subarray(6);
     if (bitmap.length * 8 < totalPoints) {
-      throw new GribDecodeError(`Bitmap covers ${bitmap.length * 8} points, grid has ${totalPoints}`);
+      throw new GribDecodeError(
+        `Bitmap covers ${bitmap.length * 8} points, grid has ${totalPoints}`,
+      );
     }
     let k = 0;
     for (let i = 0; i < totalPoints; i++) {

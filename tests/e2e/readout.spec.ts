@@ -40,10 +40,7 @@ test.describe("forecast readout with a location", () => {
     // Named for assistive tech. role=group is required for the name to stick:
     // ARIA forbids naming a plain div (implicit role `generic`).
     await expect(page.locator(readout)).toHaveAttribute("role", "group");
-    await expect(page.locator(readout)).toHaveAttribute(
-      "aria-label",
-      "Forecast at your location",
-    );
+    await expect(page.locator(readout)).toHaveAttribute("aria-label", "Forecast at your location");
   });
 
   test("is a continuously-updating value, so it must not be a live region", async ({ page }) => {
@@ -106,7 +103,9 @@ test.describe("forecast readout with a location", () => {
     expect(await width(tempValue)).toBeCloseTo(await width(dewValue), 1);
 
     // The label sits above the value, not beside it.
-    const labelBox = (await page.locator('.readout-metric[data-metric="temp"] .readout-label').boundingBox())!;
+    const labelBox = (await page
+      .locator('.readout-metric[data-metric="temp"] .readout-label')
+      .boundingBox())!;
     const valueBox = (await page.locator(tempValue).boundingBox())!;
     expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(valueBox.y + 1);
   });
@@ -186,8 +185,12 @@ test.describe("loading placeholder", () => {
     await expect(page.locator(readout)).toBeVisible();
     await expect(page.locator(readout)).toHaveAttribute("aria-busy", "true");
     await expect(page.locator(readout)).toHaveClass(/readout-loading/);
-    await expect(page.locator('.readout-metric[data-metric="temp"] .readout-label')).toHaveText("Temp");
-    await expect(page.locator('.readout-metric[data-metric="dew"] .readout-label')).toHaveText("Dew");
+    await expect(page.locator('.readout-metric[data-metric="temp"] .readout-label')).toHaveText(
+      "Temp",
+    );
+    await expect(page.locator('.readout-metric[data-metric="dew"] .readout-label')).toHaveText(
+      "Dew",
+    );
 
     // No numbers yet, but the placeholder still occupies the value's box.
     await expect(page.locator(tempValue)).toHaveText("");
@@ -222,7 +225,6 @@ test.describe("loading placeholder", () => {
     expect(Math.round(loadedBox.x)).toBe(Math.round(loadingBox.x));
     expect(Math.round(loadedBox.width)).toBe(Math.round(loadingBox.width));
   });
-
 });
 
 test.describe("loading priority", () => {

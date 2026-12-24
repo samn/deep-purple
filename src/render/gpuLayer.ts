@@ -249,7 +249,10 @@ export class GpuForecastLayer implements CustomLayerInterface {
     this.programVariant = "";
   }
 
-  render(gl: WebGLRenderingContext | WebGL2RenderingContext, options: CustomRenderMethodInput): void {
+  render(
+    gl: WebGLRenderingContext | WebGL2RenderingContext,
+    options: CustomRenderMethodInput,
+  ): void {
     if (!this.visible || !(gl instanceof WebGL2RenderingContext)) return;
     const textureA = this.ensureTexture(gl, this.a);
     if (!textureA) return;
@@ -291,7 +294,10 @@ export class GpuForecastLayer implements CustomLayerInterface {
   }
 
   /** Compile (or recompile on projection change) the layer's program. */
-  private ensureProgram(gl: WebGL2RenderingContext, shaderData: CustomRenderMethodInput["shaderData"]): void {
+  private ensureProgram(
+    gl: WebGL2RenderingContext,
+    shaderData: CustomRenderMethodInput["shaderData"],
+  ): void {
     if (this.program && this.programVariant === shaderData.variantName) return;
     if (this.program) gl.deleteProgram(this.program);
 
@@ -467,7 +473,17 @@ void main() {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, this.frameNx, this.frameNy, 0, gl.RG, gl.UNSIGNED_BYTE, rg);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RG8,
+      this.frameNx,
+      this.frameNy,
+      0,
+      gl.RG,
+      gl.UNSIGNED_BYTE,
+      rg,
+    );
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     this.textures.set(leadIndex, { texture, lastUse: this.tick });
 

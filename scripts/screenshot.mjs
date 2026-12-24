@@ -9,7 +9,8 @@ import { chromium } from "@playwright/test";
 
 const url = process.argv[2] ?? "http://localhost:5173/?autoplay=0";
 const out = process.argv[3] ?? "screenshot.png";
-const viewport = process.argv[4] === "mobile" ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+const viewport =
+  process.argv[4] === "mobile" ? { width: 390, height: 844 } : { width: 1280, height: 800 };
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1 });
@@ -28,7 +29,9 @@ await ctx.route(
       await route.fulfill({
         status: res.status,
         headers: Object.fromEntries(
-          [...res.headers.entries()].filter(([k]) => !["content-encoding", "content-length", "transfer-encoding"].includes(k)),
+          [...res.headers.entries()].filter(
+            ([k]) => !["content-encoding", "content-length", "transfer-encoding"].includes(k),
+          ),
         ),
         body: Buffer.from(await res.arrayBuffer()),
       });

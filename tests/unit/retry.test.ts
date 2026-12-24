@@ -56,7 +56,9 @@ describe("withRetry", () => {
     const fn = vi.fn(async () => {
       throw new RangeError("corrupt");
     });
-    await expect(withRetry(fn, { ...OPTS, retryable: (e) => !(e instanceof RangeError) })).rejects.toThrow("corrupt");
+    await expect(
+      withRetry(fn, { ...OPTS, retryable: (e) => !(e instanceof RangeError) }),
+    ).rejects.toThrow("corrupt");
     expect(fn).toHaveBeenCalledTimes(1);
   });
 });
@@ -67,15 +69,29 @@ describe("isTransientLoadError", () => {
   it("retries timeouts, network drops, throttling and server errors", () => {
     expect(isTransientLoadError(new TimeoutError("timed out"))).toBe(true);
     expect(isTransientLoadError(new TypeError("Failed to fetch"))).toBe(true);
-    expect(isTransientLoadError(err("Failed to fetch virtual chunk from https://x/y.grib2: 503 Service Unavailable"))).toBe(true);
+    expect(
+      isTransientLoadError(
+        err("Failed to fetch virtual chunk from https://x/y.grib2: 503 Service Unavailable"),
+      ),
+    ).toBe(true);
     expect(isTransientLoadError(err("HTTP 500 Internal Server Error for https://x/y"))).toBe(true);
-    expect(isTransientLoadError(err("Failed to fetch virtual chunk from https://x: 429 Too Many Requests"))).toBe(true);
+    expect(
+      isTransientLoadError(
+        err("Failed to fetch virtual chunk from https://x: 429 Too Many Requests"),
+      ),
+    ).toBe(true);
   });
 
   it("gives up on missing objects, refusals and corrupt data", () => {
-    expect(isTransientLoadError(err("Failed to fetch virtual chunk from https://x/y.grib2: 404 Not Found"))).toBe(false);
+    expect(
+      isTransientLoadError(
+        err("Failed to fetch virtual chunk from https://x/y.grib2: 404 Not Found"),
+      ),
+    ).toBe(false);
     expect(isTransientLoadError(err("HTTP 403 Forbidden for https://x/y"))).toBe(false);
     expect(isTransientLoadError(err("Packed data ends early", "GribDecodeError"))).toBe(false);
-    expect(isTransientLoadError(err("Object not found: manifests/ABC", "NotFoundError"))).toBe(false);
+    expect(isTransientLoadError(err("Object not found: manifests/ABC", "NotFoundError"))).toBe(
+      false,
+    );
   });
 });

@@ -89,7 +89,10 @@ function createMap(): maplibregl.Map {
       zoom: CONUS_ZOOM,
       minZoom: 2.5,
       maxZoom: 11,
-      attributionControl: { compact: true, customAttribution: "Forecast: NOAA HRRR via dynamical.org (CC BY 4.0)" },
+      attributionControl: {
+        compact: true,
+        customAttribution: "Forecast: NOAA HRRR via dynamical.org (CC BY 4.0)",
+      },
     });
   } catch (e) {
     if (e instanceof maplibregl.GPUInitializationError) {
@@ -139,7 +142,12 @@ const sampler = new ReadoutSampler({
   maxAttempts: READOUT_MAX_ATTEMPTS,
   retryDelayMs: READOUT_RETRY_DELAY_MS,
   request: (requestId, cell) =>
-    worker.postMessage({ type: "sample", requestId, col: cell.col, row: cell.row } satisfies MainToWorker),
+    worker.postMessage({
+      type: "sample",
+      requestId,
+      col: cell.col,
+      row: cell.row,
+    } satisfies MainToWorker),
   onChange: () => refreshReadout(),
 });
 const forecastLayers = new Map<string, ForecastLayer>();

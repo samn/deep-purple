@@ -65,7 +65,8 @@ export class ReadoutSampler {
   constructor(opts: ReadoutSamplerOptions) {
     this.opts = opts;
     this.setTimer = opts.setTimeout ?? ((cb, ms) => setTimeout(cb, ms));
-    this.clearTimer = opts.clearTimeout ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+    this.clearTimer =
+      opts.clearTimeout ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
   }
 
   /**
@@ -87,7 +88,11 @@ export class ReadoutSampler {
    * position, so nothing else would ever bring the readout back.
    */
   setCell(cell: SampleCell | null): void {
-    const same = cell !== null && this.cell !== null && cell.col === this.cell.col && cell.row === this.cell.row;
+    const same =
+      cell !== null &&
+      this.cell !== null &&
+      cell.col === this.cell.col &&
+      cell.row === this.cell.row;
     if (same) {
       if (this.state === "gaveUp" || this.state === "backoff") this.reset();
       this.maybeRequest();
@@ -102,7 +107,12 @@ export class ReadoutSampler {
     this.maybeRequest();
   }
 
-  onSeries(requestId: number, leadHours: number[], temperatureC: Float32Array, dewpointC: Float32Array): void {
+  onSeries(
+    requestId: number,
+    leadHours: number[],
+    temperatureC: Float32Array,
+    dewpointC: Float32Array,
+  ): void {
     if (requestId !== this.requestId) return;
     this.state = "loaded";
     this.series.setSeries(leadHours, temperatureC, dewpointC);

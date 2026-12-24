@@ -28,7 +28,10 @@ describe("buildIndexMap", () => {
     for (let i = 0; i < map.indices.length; i++) {
       const idx = map.indices[i]!;
       if (idx === -1) continue;
-      if (Math.abs((idx % HRRR_GRID.nx) - dCol) < 4 && Math.abs(Math.floor(idx / HRRR_GRID.nx) - dRow) < 4) {
+      if (
+        Math.abs((idx % HRRR_GRID.nx) - dCol) < 4 &&
+        Math.abs(Math.floor(idx / HRRR_GRID.nx) - dRow) < 4
+      ) {
         found = true;
         break;
       }
@@ -51,7 +54,12 @@ describe("buildIndexMap", () => {
   });
 
   it("respects downsampled grid dimensions", () => {
-    const half = buildIndexMap(HRRR_GRID, 128, Math.ceil(HRRR_GRID.ny / 2), Math.ceil(HRRR_GRID.nx / 2));
+    const half = buildIndexMap(
+      HRRR_GRID,
+      128,
+      Math.ceil(HRRR_GRID.ny / 2),
+      Math.ceil(HRRR_GRID.nx / 2),
+    );
     const maxIdx = Math.ceil(HRRR_GRID.ny / 2) * Math.ceil(HRRR_GRID.nx / 2);
     for (const idx of half.indices) {
       expect(idx).toBeLessThan(maxIdx);

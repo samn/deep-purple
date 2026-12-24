@@ -22,8 +22,18 @@ interface Target {
 const TARGETS: Target[] = [
   { file: "hrrr.t00z.wrfsfcf06.grib2", var: "PRATE", level: "surface", out: "prate_f06.grib2" },
   { file: "hrrr.t00z.wrfsfcf24.grib2", var: "PRATE", level: "surface", out: "prate_f24.grib2" },
-  { file: "hrrr.t00z.wrfsfcf06.grib2", var: "MASSDEN", level: "8 m above ground", out: "massden_f06.grib2" },
-  { file: "hrrr.t00z.wrfsfcf24.grib2", var: "MASSDEN", level: "8 m above ground", out: "massden_f24.grib2" },
+  {
+    file: "hrrr.t00z.wrfsfcf06.grib2",
+    var: "MASSDEN",
+    level: "8 m above ground",
+    out: "massden_f06.grib2",
+  },
+  {
+    file: "hrrr.t00z.wrfsfcf24.grib2",
+    var: "MASSDEN",
+    level: "8 m above ground",
+    out: "massden_f24.grib2",
+  },
 ];
 
 mkdirSync(OUT_DIR, { recursive: true });
